@@ -1,0 +1,26 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+@media (min-width: 700px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #dbe3dc;
+  }
+
+  #root {
+    width: 430px;
+    height: min(860px, 100vh);
+    overflow: hidden;
+    border-radius: 28px;
+    box-shadow: 0 24px 72px rgba(22, 34, 30, 0.22);
+    background: #f7f8f4;
+  }
+}

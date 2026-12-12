@@ -1,0 +1,5 @@
+import { Tabs } from 'expo-router';
+import { Text } from 'react-native';
+import { colors } from '../../components/ui';
+const Icon = ({ children, focused }: { children: string; focused: boolean }) => <Text style={{ fontSize: 18, color: focused ? colors.dark : '#96A09A' }}>{children}</Text>;
+export default function TabLayout() { return <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.dark, tabBarInactiveTintColor: '#96A09A', tabBarStyle: { height: 68, paddingTop: 7, borderTopColor: colors.line, backgroundColor: '#FFF' }, tabBarLabelStyle: { fontSize: 10, fontWeight: '700' } }}><Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ focused }) => <Icon focused={focused}>⌂</Icon> }} /><Tabs.Screen name="roadmap" options={{ title: 'Roadmap', tabBarIcon: ({ focused }) => <Icon focused={focused}>⌁</Icon> }} /><Tabs.Screen name="practice" options={{ title: 'Practice', tabBarIcon: ({ focused }) => <Icon focused={focused}>◈</Icon> }} /><Tabs.Screen name="progress" options={{ title: 'Progress', tabBarIcon: ({ focused }) => <Icon focused={focused}>◔</Icon> }} /></Tabs>; }

@@ -5,6 +5,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { PrimaryButton, colors } from '../components/ui';
 import { supabase } from '../lib/supabase';
 
+async function continueForUser(userId: string) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('onboarding_completed')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  router.replace(data?.onboarding_completed ? '/(tabs)' : '/assessment');
+}
+
 export default function Auth() {
   const { mode: requestedMode } = useLocalSearchParams<{ mode?: string }>();
   const initialMode = requestedMode === 'signIn' ? 'signIn' : 'signUp';
@@ -25,12 +35,26 @@ export default function Auth() {
       const result = mode === 'signUp'
         ? await supabase.auth.signUp({ email: email.trim().toLowerCase(), password })
         : await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-      if (result.error) return Alert.alert('Could not continue', result.error.message);
+      if (result.error) {
+        if (mode === 'signIn') {
+          Alert.alert(
+            'Could not sign in',
+            'We could not find an account with those details. Check your email and password, or create a new account.',
+            [
+              { text: 'Try again', style: 'cancel' },
+              { text: 'Create account', onPress: () => setMode('signUp') },
+            ],
+          );
+          return;
+        }
+        return Alert.alert('Could not continue', result.error.message);
+      }
       if (mode === 'signUp' && !result.data.session) {
         setMessage('Check your email and confirm your account. Then return here and sign in.');
         return;
       }
-      router.replace('/onboarding');
+      if (!result.data.user) throw new Error('We could not create a user session. Please try again.');
+      await continueForUser(result.data.user.id);
     } catch (error) {
       Alert.alert('Could not continue', error instanceof Error ? error.message : 'Please check your connection and try again.');
     } finally {

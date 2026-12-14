@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { lessons } from '../data/curriculum';
 import { useAuth } from './auth';
 
 type Profile = { name: string; role: string; goal: string; hours: string };
-type CoachContextValue = { profile: Profile; updateProfile: (next: Partial<Profile>) => void; completedLessons: string[]; completeLesson: (id: string) => void; completedCheckpoints: string[]; completeCheckpoint: (id: string) => void; assessmentDone: boolean; finishAssessment: () => Promise<void> };
+type CoachContextValue = { profile: Profile; updateProfile: (next: Partial<Profile>) => void; completedLessons: string[]; completeLesson: (id: string) => void; completedCheckpoints: string[]; completeCheckpoint: (id: string) => void; isLessonUnlocked: (id: string) => boolean; assessmentDone: boolean; finishAssessment: () => Promise<void> };
 const CoachContext = createContext<CoachContextValue | undefined>(undefined);
 const defaultProfile: Profile = { name: '', role: '', goal: 'Grow in my current role', hours: '4–6 hours / week' };
 
@@ -41,6 +42,10 @@ export function CoachProvider({ children }: { children: ReactNode }) {
     completeLesson: (id: string) => setCompletedLessons(current => current.includes(id) ? current : [...current, id]),
     completedCheckpoints,
     completeCheckpoint: (id: string) => setCompletedCheckpoints(current => current.includes(id) ? current : [...current, id]),
+    isLessonUnlocked: (id: string) => {
+      const lessonIndex = lessons.findIndex(lesson => lesson.id === id);
+      return lessonIndex <= 0 || completedLessons.includes(lessons[lessonIndex - 1].id);
+    },
     assessmentDone,
     finishAssessment,
   }), [profile, completedLessons, completedCheckpoints, assessmentDone, user]);

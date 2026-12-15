@@ -1,5 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 type AuthContextValue = { session: Session | null; user: User | null; loading: boolean; signOut: () => Promise<void> };
@@ -10,6 +11,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const refreshForAppState = (state: string | null | undefined) => {
+      if (state === 'active') supabase.auth.startAutoRefresh();
+      else supabase.auth.stopAutoRefresh();
+    };
+    refreshForAppState(AppState.currentState);
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setLoading(false);
@@ -18,7 +24,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setLoading(false);
     });
-    return () => subscription.subscription.unsubscribe();
+    const appStateSubscription = AppState.addEventListener('change', refreshForAppState);
+    return () => {
+      subscription.subscription.unsubscribe();
+      appStateSubscription.remove();
+      supabase.auth.stopAutoRefresh();
+    };
   }, []);
 
   const value = useMemo(() => ({

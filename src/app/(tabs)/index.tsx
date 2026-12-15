@@ -1,8 +1,50 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link } from 'expo-router';
+import { router } from 'expo-router';
 import { lessons } from '../../data/curriculum';
-import { Pill, ProgressBar, SectionTitle, colors, shared } from '../../components/ui';
+import { ProgressBar, colors, shared } from '../../components/ui';
 import { useCoach } from '../../context/coach';
-export default function Home() { const { profile, completedLessons } = useCoach(); const next = lessons.find(l => !completedLessons.includes(l.id)) ?? lessons[0]; return <SafeAreaView style={shared.screen} edges={['top']}><ScrollView contentContainerStyle={styles.content}><View style={styles.header}><View><Text style={styles.greeting}>GOOD MORNING, {profile.name.toUpperCase()}</Text><Text style={styles.title}>Make progress{`\n`}that matters.</Text></View><View style={styles.avatar}><Text style={styles.avatarText}>{profile.name.charAt(0)}</Text></View></View><View style={styles.focus}><View style={styles.focusTop}><Pill color={colors.mint}>THIS WEEK</Pill><Text style={styles.focusCount}>2 of 4 lessons</Text></View><Text style={styles.focusTitle}>Design marketing{`\n`}workflows with AI</Text><Text style={styles.focusCopy}>Your current milestone · Week 3 of 8</Text><ProgressBar value={42} color="#8EBE97" /><Link href={`/lesson/${next.id}` as never} style={styles.continue}>Continue learning  →</Link></View><SectionTitle eyebrow="YOUR NEXT LESSON" title={next.title} /><Link href={`/lesson/${next.id}` as never} style={styles.lessonCard}><View style={styles.play}><Text style={{ color: colors.dark }}>▶</Text></View><View style={{ flex: 1 }}><Text style={styles.lessonMeta}>{next.module} · {next.duration}</Text><Text style={styles.lessonTitle}>{next.title}</Text><Text style={styles.lessonSummary}>{next.summary}</Text></View></Link><SectionTitle eyebrow="COACH INSIGHT" title="A note from your teacher" /><View style={styles.coach}><Text style={styles.coachMark}>✦</Text><View style={{ flex: 1 }}><Text style={styles.coachText}>“Your strongest edge is knowing your customer. This week, turn that into a workflow only you could design.”</Text><Text style={styles.coachName}>NOVA · YOUR AI TEACHER</Text></View></View></ScrollView></SafeAreaView>; }
-const styles = StyleSheet.create({ content: { padding: 20, paddingBottom: 32 }, header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 9, marginBottom: 27 }, greeting: { fontSize: 11, letterSpacing: 1.2, color: colors.muted, fontWeight: '800', marginBottom: 7 }, title: { fontSize: 30, lineHeight: 35, letterSpacing: -0.9, color: colors.ink, fontWeight: '700' }, avatar: { height: 42, width: 42, borderRadius: 14, backgroundColor: colors.orange, alignItems: 'center', justifyContent: 'center' }, avatarText: { fontWeight: '800', color: colors.ink, fontSize: 17 }, focus: { borderRadius: 25, padding: 20, backgroundColor: colors.dark, marginBottom: 29 }, focusTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, focusCount: { color: '#CFCFCF', fontSize: 12 }, focusTitle: { color: '#FFF', fontSize: 24, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5, marginTop: 17 }, focusCopy: { color: '#CFCFCF', fontSize: 13, marginTop: 8, marginBottom: 18 }, continue: { color: '#FFFFFF', fontWeight: '800', fontSize: 14, marginTop: 16 }, lessonCard: { flexDirection: 'row', gap: 13, padding: 16, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, marginBottom: 30 }, play: { width: 41, height: 41, borderRadius: 14, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' }, lessonMeta: { fontSize: 11, textTransform: 'uppercase', letterSpacing: .7, color: colors.muted, fontWeight: '700' }, lessonTitle: { fontSize: 16, color: colors.ink, fontWeight: '700', marginTop: 5 }, lessonSummary: { fontSize: 13, color: colors.muted, lineHeight: 18, marginTop: 5 }, coach: { backgroundColor: colors.purple, borderRadius: 20, padding: 18, flexDirection: 'row', gap: 12 }, coachMark: { fontSize: 22 }, coachText: { fontSize: 15, lineHeight: 22, color: colors.ink, fontWeight: '600' }, coachName: { marginTop: 13, color: colors.muted, fontWeight: '800', letterSpacing: .8, fontSize: 10 } });
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function Home() {
+  const { profile, completedLessons, isLessonUnlocked } = useCoach();
+  const currentIndex = lessons.findIndex(lesson => !completedLessons.includes(lesson.id));
+  const activeIndex = currentIndex === -1 ? lessons.length - 1 : currentIndex;
+  const currentLesson = lessons[activeIndex];
+  const completePercent = Math.round((completedLessons.length / lessons.length) * 100);
+
+  return <SafeAreaView style={shared.screen} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
+    <Text style={styles.greeting}>{greeting()}{profile.name ? `, ${profile.name}` : ''}</Text>
+    <Text style={styles.title}>Your AI learning path</Text>
+    <Text style={styles.intro}>One small lesson at a time. Finish the current step to unlock what comes next.</Text>
+    <View style={styles.progress}><View style={styles.progressTop}><Text style={styles.progressLabel}>YOUR PROGRESS</Text><Text style={styles.progressValue}>{completedLessons.length} of {lessons.length} lessons</Text></View><ProgressBar value={completePercent} color={colors.dark} /></View>
+    <Text style={styles.sectionLabel}>YOU ARE HERE</Text>
+    <Pressable onPress={() => router.push(`/lesson/${currentLesson.id}` as never)} style={styles.currentCard}>
+      <Text style={styles.currentOverline}>STEP {activeIndex + 1} · {currentLesson.duration}</Text>
+      <Text style={styles.currentTitle}>{currentLesson.title}</Text>
+      <Text style={styles.currentCopy}>{currentLesson.summary}</Text>
+      <View style={styles.currentAction}><Text style={styles.currentActionText}>{completedLessons.includes(currentLesson.id) ? 'Review this lesson' : 'Start current lesson'}  →</Text></View>
+    </Pressable>
+    <Text style={[styles.sectionLabel, styles.pathLabel]}>YOUR ROADMAP</Text>
+    <View style={styles.path}>{lessons.map((lesson, index) => {
+      const done = completedLessons.includes(lesson.id);
+      const current = index === activeIndex;
+      const unlocked = isLessonUnlocked(lesson.id);
+      return <View key={lesson.id} style={styles.pathRow}>
+        <View style={[styles.pathDot, done && styles.pathDone, current && styles.pathCurrent]}><Text style={styles.pathDotText}>{done ? '✓' : index + 1}</Text></View>
+        {index < lessons.length - 1 && <View style={[styles.pathLine, done && styles.pathLineDone]} />}
+        <View style={styles.pathText}><Text style={[styles.pathMeta, !unlocked && styles.lockedText]}>{done ? 'COMPLETED' : current ? 'CURRENT LESSON' : unlocked ? 'UP NEXT' : 'LOCKED'}</Text><Text style={[styles.pathTitle, !unlocked && styles.lockedText]}>{lesson.title}</Text></View>
+      </View>;
+    })}</View>
+  </ScrollView></SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 22, paddingBottom: 40 }, greeting: { color: colors.muted, fontSize: 13, fontWeight: '700', marginTop: 6 }, title: { color: colors.ink, fontSize: 30, letterSpacing: -1, lineHeight: 36, fontWeight: '800', marginTop: 7 }, intro: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 9, maxWidth: 340 }, progress: { borderWidth: 1, borderColor: colors.line, borderRadius: 18, backgroundColor: colors.white, padding: 15, marginTop: 25 }, progressTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }, progressLabel: { color: colors.muted, fontSize: 10, letterSpacing: 1, fontWeight: '800' }, progressValue: { color: colors.ink, fontSize: 12, fontWeight: '700' }, sectionLabel: { color: colors.muted, fontSize: 10, letterSpacing: 1.1, fontWeight: '800', marginTop: 30, marginBottom: 10 }, currentCard: { backgroundColor: colors.dark, borderRadius: 24, padding: 21 }, currentOverline: { color: '#CFCFCF', fontSize: 10, letterSpacing: 1, fontWeight: '800' }, currentTitle: { color: colors.white, fontSize: 24, lineHeight: 29, letterSpacing: -.6, fontWeight: '800', marginTop: 13 }, currentCopy: { color: '#D7D7D7', fontSize: 14, lineHeight: 20, marginTop: 9 }, currentAction: { borderTopWidth: 1, borderTopColor: '#444444', marginTop: 20, paddingTop: 15 }, currentActionText: { color: colors.white, fontSize: 14, fontWeight: '800' }, pathLabel: { marginTop: 30 }, path: { paddingTop: 2 }, pathRow: { flexDirection: 'row', position: 'relative', minHeight: 60 }, pathDot: { width: 27, height: 27, borderRadius: 14, backgroundColor: '#E3E3E3', alignItems: 'center', justifyContent: 'center', zIndex: 1 }, pathDone: { backgroundColor: colors.dark }, pathCurrent: { backgroundColor: colors.dark }, pathDotText: { color: colors.white, fontSize: 11, fontWeight: '800' }, pathLine: { position: 'absolute', width: 1, backgroundColor: '#E0E0E0', left: 13, top: 27, bottom: 0 }, pathLineDone: { backgroundColor: colors.dark }, pathText: { marginLeft: 13, paddingTop: 1, flex: 1 }, pathMeta: { color: colors.muted, fontSize: 9, letterSpacing: .8, fontWeight: '800' }, pathTitle: { color: colors.ink, fontSize: 15, fontWeight: '700', marginTop: 3, lineHeight: 19 }, lockedText: { color: '#A5A5A5' },
+});

@@ -48,4 +48,16 @@ offline-capable PWA; it will still open as a convenient home-screen shortcut.
 
 ## Next production milestone
 
-Connect Supabase for authentication, persisted learner profiles, curriculum tables, submissions, and row-level security. Add a Supabase Edge Function for the OpenAI-powered teacher and evaluator so API keys never reach the mobile app.
+Connect Supabase for authentication, persisted learner profiles, curriculum tables, submissions, and row-level security. The OpenAI-powered career planner lives in `supabase/functions/generate-career-plan` so API keys never reach the mobile app.
+
+### Deploy the secure AI planner
+
+The project expects `OPENAI_API_KEY` to be set as a Supabase Edge Function secret. It must never be named with `EXPO_PUBLIC_`, added to `.env`, committed, or placed in Vercel.
+
+After logging in to the Supabase CLI and linking the right project, deploy only the function:
+
+```bash
+supabase functions deploy generate-career-plan
+```
+
+The app calls this function using the signed-in learner's Supabase session. The function verifies that session before calling OpenAI, applies Pathway's curriculum rules, and returns structured role suggestions plus exactly eight roadmap weeks.

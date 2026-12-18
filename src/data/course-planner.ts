@@ -1,27 +1,31 @@
 export type LearnerContext = {
   name: string;
   role: string;
+  location: string;
   goal: string;
+  targetRole: string;
   hours: string;
   resumeText: string;
   extraContext: string;
 };
 
 export type PlanWeek = { week: number; title: string; outcome: string };
-export type LearningPlan = { title: string; outcome: string; rationale: string; weeks: PlanWeek[] };
+export type LearningPlan = { title: string; destinationRole: string; outcome: string; rationale: string; weeks: PlanWeek[] };
 
 export function buildLearningPlan(learner: LearnerContext): LearningPlan {
   const role = learner.role.trim() || 'your current role';
+  const destinationRole = learner.targetRole.trim() || (learner.goal === 'Move into an AI role' ? 'Junior AI Operations Analyst' : learner.goal === 'Build AI for my business' ? 'AI Workflow Consultant' : `AI-Enabled ${role}`);
   const switcher = learner.goal === 'Move into an AI role';
   const business = learner.goal === 'Build AI for my business';
-  const title = switcher ? 'Your AI career-change plan' : business ? 'Your AI business-builder plan' : `AI skills for ${role}`;
-  const outcome = switcher ? 'A portfolio project and clear story for AI-focused job conversations.' : business ? 'One safe, useful AI workflow that helps your business move faster.' : `One useful AI workflow you can use and explain in your ${role} role.`;
+  const title = `Your path to ${destinationRole}`;
+  const outcome = switcher ? `A portfolio project and clear story for ${destinationRole} job conversations.` : business ? `One safe, useful AI workflow you can use to begin as an ${destinationRole}.` : `A useful AI workflow and proof of skill for an ${destinationRole} path.`;
   const focus = switcher ? 'career change' : business ? 'business impact' : 'your current work';
   const notes = learner.extraContext.trim() ? ' Your notes were included when choosing the examples and project.' : '';
   return {
     title,
+    destinationRole,
     outcome,
-    rationale: `This plan starts with the experience you already have in ${role}. It builds AI skill through real work, not theory, with a focus on ${focus}.${notes}`,
+    rationale: `This plan starts with the experience you already have in ${role}. It builds toward ${destinationRole} through real work, not theory, with a focus on ${focus}.${notes}`,
     weeks: [
       { week: 1, title: 'Find the right problem', outcome: 'Choose one repeated task where AI could help.' },
       { week: 2, title: 'Plan a safe workflow', outcome: 'Decide what AI does and where you stay in control.' },

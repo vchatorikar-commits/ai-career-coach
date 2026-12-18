@@ -4,10 +4,10 @@ import { lessons } from '../data/curriculum';
 import { buildLearningPlan, type LearningPlan } from '../data/course-planner';
 import { useAuth } from './auth';
 
-type Profile = { name: string; role: string; goal: string; hours: string; resumeText: string; extraContext: string };
+type Profile = { name: string; role: string; location: string; goal: string; targetRole: string; hours: string; resumeText: string; extraContext: string };
 type CoachContextValue = { profile: Profile; updateProfile: (next: Partial<Profile>) => void; plan: LearningPlan; completedLessons: string[]; completeLesson: (id: string) => void; completedCheckpoints: string[]; completeCheckpoint: (id: string) => void; isLessonUnlocked: (id: string) => boolean; assessmentDone: boolean; finishAssessment: () => Promise<void> };
 const CoachContext = createContext<CoachContextValue | undefined>(undefined);
-const defaultProfile: Profile = { name: '', role: '', goal: 'Grow in my current role', hours: '4–6 hours / week', resumeText: '', extraContext: '' };
+const defaultProfile: Profile = { name: '', role: '', location: '', goal: 'Grow in my current role', targetRole: '', hours: '4–6 hours / week', resumeText: '', extraContext: '' };
 type LessonProgress = { checkpoints: string[]; lessons: string[] };
 const emptyProgress: LessonProgress = { checkpoints: [], lessons: [] };
 
@@ -23,7 +23,7 @@ export function CoachProvider({ children }: { children: ReactNode }) {
   const saveProgress = (next: LessonProgress) => {
     if (!user) return;
     const currentProfile = profileRef.current;
-    const careerContext = { goal: currentProfile.goal, resumeText: currentProfile.resumeText.trim(), extraContext: currentProfile.extraContext.trim(), lessonProgress: next };
+    const careerContext = { goal: currentProfile.goal, targetRole: currentProfile.targetRole.trim(), resumeText: currentProfile.resumeText.trim(), extraContext: currentProfile.extraContext.trim(), lessonProgress: next };
     progressWrite.current = progressWrite.current.catch(() => undefined).then(async () => {
       await supabase.from('profiles').update({ career_context: careerContext }).eq('id', user.id);
     });
@@ -41,10 +41,10 @@ export function CoachProvider({ children }: { children: ReactNode }) {
   };
   useEffect(() => {
     if (!user) { setProfile(defaultProfile); setProgress(emptyProgress); setAssessmentDone(false); return; }
-    supabase.from('profiles').select('full_name, job_title, weekly_learning_hours, career_context, onboarding_completed').eq('id', user.id).maybeSingle().then(({ data }) => {
+    supabase.from('profiles').select('full_name, job_title, location, weekly_learning_hours, career_context, onboarding_completed').eq('id', user.id).maybeSingle().then(({ data }) => {
       if (!data) return;
-      const context = (data.career_context ?? {}) as { goal?: string; resumeText?: string; extraContext?: string; lessonProgress?: LessonProgress };
-      setProfile({ name: data.full_name ?? '', role: data.job_title ?? '', goal: context.goal ?? defaultProfile.goal, hours: data.weekly_learning_hours ? `${data.weekly_learning_hours} hours / week` : defaultProfile.hours, resumeText: context.resumeText ?? '', extraContext: context.extraContext ?? '' });
+      const context = (data.career_context ?? {}) as { goal?: string; targetRole?: string; resumeText?: string; extraContext?: string; lessonProgress?: LessonProgress };
+      setProfile({ name: data.full_name ?? '', role: data.job_title ?? '', location: data.location ?? '', goal: context.goal ?? defaultProfile.goal, targetRole: context.targetRole ?? '', hours: data.weekly_learning_hours ? `${data.weekly_learning_hours} hours / week` : defaultProfile.hours, resumeText: context.resumeText ?? '', extraContext: context.extraContext ?? '' });
       setProgress({ checkpoints: context.lessonProgress?.checkpoints ?? [], lessons: context.lessonProgress?.lessons ?? [] });
       setAssessmentDone(data.onboarding_completed ?? false);
     });
@@ -52,7 +52,7 @@ export function CoachProvider({ children }: { children: ReactNode }) {
   const finishAssessment = async () => {
     if (!user) throw new Error('Please sign in before saving your career path.');
     const weeklyHours = Number.parseFloat(profile.hours) || null;
-    const { error: profileError } = await supabase.from('profiles').update({ full_name: profile.name.trim(), job_title: profile.role.trim(), weekly_learning_hours: weeklyHours, career_context: { goal: profile.goal, resumeText: profile.resumeText.trim(), extraContext: profile.extraContext.trim(), lessonProgress: progress }, onboarding_completed: true }).eq('id', user.id);
+    const { error: profileError } = await supabase.from('profiles').update({ full_name: profile.name.trim(), job_title: profile.role.trim(), location: profile.location.trim() || null, weekly_learning_hours: weeklyHours, career_context: { goal: profile.goal, targetRole: profile.targetRole.trim(), resumeText: profile.resumeText.trim(), extraContext: profile.extraContext.trim(), lessonProgress: progress }, onboarding_completed: true }).eq('id', user.id);
     if (profileError) throw profileError;
     const { data: existingGoal, error: goalLookupError } = await supabase.from('career_goals').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle();
     if (goalLookupError) throw goalLookupError;

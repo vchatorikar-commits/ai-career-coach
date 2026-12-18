@@ -1,36 +1,102 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { PrimaryButton, colors, shared } from '../components/ui';
 import { useCoach } from '../context/coach';
+import { roleSuggestions } from '../data/role-recommendations';
 
 const goals = ['Grow in my current role', 'Move into an AI role', 'Build AI for my business'];
 const timeOptions = ['2–3 hours / week', '4–6 hours / week', '7+ hours / week'];
 
 export default function Assessment() {
   const { profile, updateProfile, finishAssessment } = useCoach();
-  const [step, setStep] = useState(1); const [saving, setSaving] = useState(false);
+  const [step, setStep] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const suggestions = useMemo(() => roleSuggestions(profile), [profile.role, profile.resumeText, profile.goal]);
+  const labels = ['Your background', 'Your direction', 'Your target role', 'Your pace'];
+
   const next = async () => {
-    if (step === 2 && (!profile.name.trim() || !profile.role.trim())) return Alert.alert('Tell us about your work', 'Add your name and current role so we can make the plan useful.');
+    if (step === 1 && (!profile.name.trim() || !profile.role.trim())) {
+      return Alert.alert('Tell us about your work', 'Add your name and current role first.');
+    }
+    if (step === 3 && !profile.targetRole.trim()) {
+      return Alert.alert('Choose a target role', 'Choose one suggested role or write the role you want to work toward.');
+    }
     if (step < 4) return setStep(step + 1);
+
     setSaving(true);
-    try { await finishAssessment(); router.replace('/recommendations'); }
-    catch (error) { Alert.alert('Could not save your plan', error instanceof Error ? error.message : 'Please try again.'); }
-    finally { setSaving(false); }
+    try {
+      await finishAssessment();
+      router.replace('/recommendations');
+    } catch (error) {
+      Alert.alert('Could not save your plan', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
-  const labels = ['Your background', 'Your work', 'Your goal', 'Your plan'];
+
   return <SafeAreaView style={shared.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <View style={styles.top}><Text style={styles.back} onPress={() => step > 1 ? setStep(step - 1) : router.back()}>‹</Text><Text style={styles.step}>STEP {step} OF 4 · {labels[step - 1].toUpperCase()}</Text><Text style={styles.skip} onPress={() => router.replace('/(tabs)')}>Skip</Text></View>
+    <View style={styles.top}>
+      <Text style={styles.back} onPress={() => step > 1 ? setStep(step - 1) : router.back()}>‹</Text>
+      <Text style={styles.step}>STEP {step} OF 4 · {labels[step - 1].toUpperCase()}</Text>
+      <Text style={styles.skip} onPress={() => router.replace('/(tabs)')}>Skip</Text>
+    </View>
     <View style={styles.progress}><View style={[styles.progressFill, { width: `${step * 25}%` }]} /></View>
-    {step === 1 && <View><Text style={shared.heading}>Start with{`\n`}your background.</Text><Text style={[shared.body, styles.intro]}>Paste the main parts of your resume. Your role, experience, tools, and achievements help us choose useful examples.</Text><Text style={shared.label}>RESUME SUMMARY</Text><TextInput value={profile.resumeText} onChangeText={resumeText => updateProfile({ resumeText })} multiline textAlignVertical="top" placeholder="Paste your resume summary, skills, or key work experience here…" placeholderTextColor="#858585" style={styles.textarea} /><Text style={styles.helper}>File upload is being added next. For now, pasting the important parts gives us the same context.</Text></View>}
-    {step === 2 && <View><Text style={shared.heading}>Tell us about{`\n`}your work today.</Text><Text style={[shared.body, styles.intro]}>We will use your work context to make every example practical.</Text><Text style={shared.label}>YOUR NAME</Text><TextInput value={profile.name} onChangeText={name => updateProfile({ name })} style={styles.input} placeholder="Your name" /><Text style={[shared.label, styles.fieldLabel]}>CURRENT ROLE</Text><TextInput value={profile.role} onChangeText={role => updateProfile({ role })} style={styles.input} placeholder="e.g. Marketing Manager" /></View>}
-    {step === 3 && <View><Text style={shared.heading}>What do you want{`\n`}AI to help you do?</Text><Text style={[shared.body, styles.intro]}>Choose the closest path. You can add more detail below.</Text><OptionList options={goals} selected={profile.goal} onSelect={goal => updateProfile({ goal })} /><Text style={[shared.label, styles.extraLabel]}>ANYTHING ELSE WE SHOULD KNOW?</Text><TextInput value={profile.extraContext} onChangeText={extraContext => updateProfile({ extraContext })} multiline textAlignVertical="top" placeholder="For example: the kind of role you want, your industry, a challenge at work, or skills you already have…" placeholderTextColor="#858585" style={styles.smallTextarea} /></View>}
-    {step === 4 && <View><Text style={shared.heading}>Set a pace that{`\n`}fits your life.</Text><Text style={[shared.body, styles.intro]}>We will build an 8-week plan and show it to you before you start.</Text><OptionList options={timeOptions} selected={profile.hours} onSelect={hours => updateProfile({ hours })} /><View style={styles.note}><Text style={styles.noteTitle}>You stay in control</Text><Text style={styles.noteText}>You can review the suggested plan, change the focus, and adjust your pace before beginning.</Text></View></View>}
-    <PrimaryButton label={saving ? 'Building your plan…' : step === 4 ? 'See my suggested plan' : 'Continue'} onPress={saving ? undefined : next} style={styles.button} />
+
+    {step === 1 && <View>
+      <Text style={shared.heading}>Tell us about{'\n'}your work.</Text>
+      <Text style={[shared.body, styles.intro]}>Paste the main parts of your resume. We use this to suggest an AI path that fits your real experience.</Text>
+      <Text style={shared.label}>RESUME OR WORK SUMMARY</Text>
+      <TextInput value={profile.resumeText} onChangeText={resumeText => updateProfile({ resumeText })} multiline textAlignVertical="top" placeholder="Paste your experience, skills, tools, and achievements…" placeholderTextColor="#858585" style={styles.textarea} />
+      <Text style={styles.helper}>You can paste the important parts. File upload will be added later.</Text>
+      <Text style={[shared.label, styles.fieldLabel]}>YOUR NAME</Text>
+      <TextInput value={profile.name} onChangeText={name => updateProfile({ name })} style={styles.input} placeholder="Your name" />
+      <Text style={[shared.label, styles.fieldLabel]}>CURRENT ROLE</Text>
+      <TextInput value={profile.role} onChangeText={role => updateProfile({ role })} style={styles.input} placeholder="For example: Accountant or Marketing Manager" />
+      <Text style={[shared.label, styles.fieldLabel]}>CITY AND COUNTRY</Text>
+      <TextInput value={profile.location} onChangeText={location => updateProfile({ location })} style={styles.input} placeholder="For example: Pune, India" />
+      <Text style={styles.helper}>We use this later for more relevant job information. You can change it anytime.</Text>
+    </View>}
+
+    {step === 2 && <View>
+      <Text style={shared.heading}>What do you want{'\n'}AI to help you do?</Text>
+      <Text style={[shared.body, styles.intro]}>Choose one simple direction. We will suggest realistic roles after this.</Text>
+      <OptionList options={goals} selected={profile.goal} onSelect={goal => { updateProfile({ goal, targetRole: '' }); }} />
+      <View style={styles.note}><Text style={styles.noteTitle}>You will choose the role</Text><Text style={styles.noteText}>Next, we will show a few roles that fit your background. You can also type your own goal.</Text></View>
+    </View>}
+
+    {step === 3 && <View>
+      <Text style={shared.heading}>Choose where you{'\n'}want to go.</Text>
+      <Text style={[shared.body, styles.intro]}>These are starting suggestions based on your background and direction. Read them, then choose one path.</Text>
+      <View style={styles.suggestions}>{suggestions.map(item => {
+        const selected = profile.targetRole === item.title;
+        return <Pressable key={item.title} onPress={() => updateProfile({ targetRole: item.title })} style={[styles.roleCard, selected && styles.roleCardSelected]}>
+          <View style={styles.roleTop}><View style={[styles.radio, selected && styles.radioSelected]}>{selected && <View style={styles.radioDot} />}</View><Text style={styles.roleTitle}>{item.title}</Text></View>
+          <Text style={styles.roleCopy}>{item.whatTheyDo}</Text>
+          <Text style={styles.roleWhy}>WHY IT MAY FIT</Text><Text style={styles.roleDetail}>{item.whyItFits}</Text>
+          <Text style={styles.roleWhy}>YOU WILL BUILD</Text><Text style={styles.roleDetail}>{item.project}</Text>
+        </Pressable>;
+      })}</View>
+      <Text style={[shared.label, styles.ownLabel]}>OR WRITE YOUR OWN TARGET ROLE</Text>
+      <TextInput value={profile.targetRole} onChangeText={targetRole => updateProfile({ targetRole })} style={styles.input} placeholder="For example: AI finance consultant" />
+    </View>}
+
+    {step === 4 && <View>
+      <Text style={shared.heading}>Choose a pace that{'\n'}fits your life.</Text>
+      <Text style={[shared.body, styles.intro]}>Next, you will see your visual roadmap to {profile.targetRole || 'your chosen role'} before you start.</Text>
+      <OptionList options={timeOptions} selected={profile.hours} onSelect={hours => updateProfile({ hours })} />
+      <View style={styles.note}><Text style={styles.noteTitle}>Your plan is practical</Text><Text style={styles.noteText}>Each stage gives you one useful skill and one piece of proof you can show.</Text></View>
+    </View>}
+
+    <PrimaryButton label={saving ? 'Creating your roadmap…' : step === 4 ? 'See my roadmap' : 'Continue'} onPress={saving ? undefined : next} style={styles.button} />
   </ScrollView></SafeAreaView>;
 }
 
-function OptionList({ options, selected, onSelect }: { options: string[]; selected: string; onSelect: (item: string) => void }) { return <View style={styles.options}>{options.map(option => <Pressable key={option} onPress={() => onSelect(option)} style={[styles.option, selected === option && styles.optionSelected]}><View style={[styles.radio, selected === option && styles.radioSelected]}>{selected === option && <View style={styles.radioDot} />}</View><Text style={styles.optionText}>{option}</Text></Pressable>)}</View>; }
+function OptionList({ options, selected, onSelect }: { options: string[]; selected: string; onSelect: (item: string) => void }) {
+  return <View style={styles.options}>{options.map(option => <Pressable key={option} onPress={() => onSelect(option)} style={[styles.option, selected === option && styles.optionSelected]}><View style={[styles.radio, selected === option && styles.radioSelected]}>{selected === option && <View style={styles.radioDot} />}</View><Text style={styles.optionText}>{option}</Text></Pressable>)}</View>;
+}
 
-const styles = StyleSheet.create({ content: { padding: 20, paddingBottom: 32, flexGrow: 1 }, top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, back: { fontSize: 34, color: colors.ink, lineHeight: 35 }, step: { fontSize: 10, color: colors.muted, fontWeight: '800', letterSpacing: .8 }, skip: { fontSize: 13, color: colors.muted }, progress: { height: 4, backgroundColor: '#E5E5E5', borderRadius: 8, marginTop: 19, marginBottom: 44 }, progressFill: { height: 4, backgroundColor: colors.dark, borderRadius: 8 }, intro: { marginTop: 14, marginBottom: 29 }, fieldLabel: { marginTop: 22 }, input: { height: 58, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 15, paddingHorizontal: 16, color: colors.ink, marginTop: 9, fontSize: 16 }, textarea: { height: 190, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 15, color: colors.ink, fontSize: 15, lineHeight: 21, marginTop: 9 }, smallTextarea: { height: 126, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 15, color: colors.ink, fontSize: 14, lineHeight: 20, marginTop: 9 }, helper: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 9 }, options: { gap: 10, marginTop: 18 }, option: { minHeight: 62, padding: 15, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', gap: 13 }, optionSelected: { borderColor: colors.dark, backgroundColor: '#F5F5F5' }, radio: { width: 20, height: 20, borderWidth: 1.5, borderColor: '#A0A0A0', borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, radioSelected: { borderColor: colors.dark }, radioDot: { width: 10, height: 10, backgroundColor: colors.dark, borderRadius: 6 }, optionText: { color: colors.ink, fontSize: 15, fontWeight: '600', flex: 1 }, extraLabel: { marginTop: 27 }, note: { backgroundColor: '#EFEFEF', borderRadius: 16, padding: 15, marginTop: 24 }, noteTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' }, noteText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 }, button: { marginTop: 28 } });
+const styles = StyleSheet.create({
+  content: { padding: 20, paddingBottom: 32, flexGrow: 1 }, top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, back: { fontSize: 34, color: colors.ink, lineHeight: 35 }, step: { fontSize: 10, color: colors.muted, fontWeight: '800', letterSpacing: .8 }, skip: { fontSize: 13, color: colors.muted }, progress: { height: 4, backgroundColor: '#E5E5E5', borderRadius: 8, marginTop: 19, marginBottom: 36 }, progressFill: { height: 4, backgroundColor: colors.dark, borderRadius: 8 }, intro: { marginTop: 14, marginBottom: 25 }, fieldLabel: { marginTop: 20 }, input: { height: 56, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 15, paddingHorizontal: 16, color: colors.ink, marginTop: 9, fontSize: 15 }, textarea: { height: 155, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 15, color: colors.ink, fontSize: 15, lineHeight: 21, marginTop: 9 }, helper: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 8 }, options: { gap: 10, marginTop: 18 }, option: { minHeight: 62, padding: 15, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', gap: 13 }, optionSelected: { borderColor: colors.dark, backgroundColor: '#F5F5F5' }, radio: { width: 20, height: 20, borderWidth: 1.5, borderColor: '#A0A0A0', borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, radioSelected: { borderColor: colors.dark }, radioDot: { width: 10, height: 10, backgroundColor: colors.dark, borderRadius: 6 }, optionText: { color: colors.ink, fontSize: 15, fontWeight: '600', flex: 1 }, note: { backgroundColor: '#EFEFEF', borderRadius: 16, padding: 15, marginTop: 24 }, noteTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' }, noteText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 }, button: { marginTop: 28 }, suggestions: { gap: 12 }, roleCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, padding: 16 }, roleCardSelected: { borderColor: colors.dark, borderWidth: 2, backgroundColor: '#F7F7F7' }, roleTop: { flexDirection: 'row', gap: 10, alignItems: 'center' }, roleTitle: { color: colors.ink, fontSize: 16, fontWeight: '800', flex: 1 }, roleCopy: { color: colors.ink, fontSize: 13, lineHeight: 19, marginTop: 10 }, roleWhy: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: .8, marginTop: 13 }, roleDetail: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 3 }, ownLabel: { marginTop: 22 },
+});

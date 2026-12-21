@@ -30,7 +30,7 @@ export default function Lesson() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const lessonIndex = lessons.findIndex(item => item.id === id);
   const lesson = lessons[lessonIndex >= 0 ? lessonIndex : 0];
-  const { profile, completedCheckpoints, completeCheckpoint, completeLesson, isLessonUnlocked } = useCoach();
+  const { profile, plan, completedCheckpoints, completeCheckpoint, isLessonUnlocked } = useCoach();
   const [activePart, setActivePart] = useState<'mindset' | 'tool'>('mindset');
   const [response, setResponse] = useState('');
   const humanId = `${lesson.id}:human`;
@@ -42,13 +42,23 @@ export default function Lesson() {
   const stepCount = useMemo(() => (humanDone ? 1 : 0) + (toolDone ? 1 : 0), [humanDone, toolDone]);
   const locked = !isLessonUnlocked(lesson.id);
 
-  const submit = () => {
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async () => {
+    if (saving) return;
     if (response.trim().length < 24) return Alert.alert('Add a little more detail', 'Write at least a few sentences so your coach can check your thinking.');
     const checkpoint = activePart === 'mindset' ? humanId : toolId;
-    completeCheckpoint(checkpoint);
-    setResponse('');
-    if (activePart === 'mindset') { setActivePart('tool'); return; }
-    completeLesson(lesson.id);
+    setSaving(true);
+    setFailed(false);
+    try {
+      await completeCheckpoint(checkpoint);
+      setResponse('');
+      if (activePart === 'mindset') setActivePart('tool');
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (locked) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><Text style={styles.lockNumber}>LOCKED</Text><Text style={shared.heading}>Finish the lesson before this one.</Text><Text style={[shared.body, styles.lockCopy]}>Complete both short assignments in “{lessons[lessonIndex - 1].title}” to open this lesson.</Text><PrimaryButton label="Go to my current lesson" onPress={() => router.replace(`/lesson/${lessons[lessonIndex - 1].id}` as never)} /></View></SafeAreaView>;
@@ -58,12 +68,12 @@ export default function Lesson() {
     <Pill color={colors.sage}>{lesson.module.toUpperCase()}</Pill>
     <Text style={[shared.heading, styles.title]}>{lesson.title}</Text>
     <Text style={[shared.body, styles.intro]}>Made for your work as a {profile.role || 'professional'}. Learn one simple idea, try it, then show what you did.</Text>
-    <View style={styles.lessonPlan}><Text style={styles.planLabel}>LESSON PLAN · {lesson.duration}</Text><View style={styles.planRow}><Text style={styles.planNumber}>1</Text><View><Text style={styles.planTitle}>Understand the main idea</Text><Text style={styles.planCopy}>{lesson.humanSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>2</Text><View><Text style={styles.planTitle}>Try it in your own work</Text><Text style={styles.planCopy}>{lesson.technicalSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>3</Text><View><Text style={styles.planTitle}>Finish one short assignment</Text><Text style={styles.planCopy}>Your answer unlocks the next lesson.</Text></View></View></View>
-    <View style={styles.example}><Text style={styles.exampleLabel}>EXAMPLE FOR YOUR WORK</Text><Text style={styles.exampleText}>{lessonExample(lesson.id, profile.role)}</Text></View>
+    <View style={styles.lessonPlan}><Text style={styles.planLabel}>LESSON PLAN · {lesson.duration}</Text><View style={styles.planRow}><Text style={styles.planNumber}>1</Text><View><Text style={styles.planTitle}>Understand the main idea</Text><Text style={styles.planCopy}>{lesson.humanSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>2</Text><View><Text style={styles.planTitle}>Try it in your own work</Text><Text style={styles.planCopy}>{lesson.technicalSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>3</Text><View><Text style={styles.planTitle}>Complete both tasks</Text><Text style={styles.planCopy}>Finishing both unlocks the next lesson.</Text></View></View></View>
+    <View style={styles.example}><Text style={styles.exampleLabel}>YOUR WEEKLY GOAL</Text><Text style={styles.exampleText}>{plan.weeks[lessonIndex]?.outcome ?? lessonExample(lesson.id, profile.role)}</Text></View>
     <View style={styles.progressCard}><View style={styles.progressTop}><Text style={styles.progressLabel}>THIS LESSON</Text><Text style={styles.progressCount}>{stepCount}/2 evidence checks</Text></View><ProgressBar value={stepCount * 50} /></View>
     <View style={styles.tabs}><Pressable onPress={() => setActivePart('mindset')} style={[styles.tab, activePart === 'mindset' && styles.activeTab]}><Text style={[styles.tabText, activePart === 'mindset' && styles.activeTabText]}>01  Understand</Text><Text style={styles.tick}>{humanDone ? '✓' : ''}</Text></Pressable><Pressable disabled={!humanDone} onPress={() => setActivePart('tool')} style={[styles.tab, activePart === 'tool' && styles.activeTab, !humanDone && styles.tabLocked]}><Text style={[styles.tabText, activePart === 'tool' && styles.activeTabText]}>02  Try it</Text><Text style={styles.tick}>{toolDone ? '✓' : !humanDone ? '🔒' : ''}</Text></Pressable></View>
     {activePart === 'mindset' ? <MindsetPart lesson={lesson} done={humanDone} /> : <ToolPart lesson={lesson} done={toolDone} role={profile.role} />}
-    {!lessonDone && <><Text style={[shared.label, styles.answerLabel]}>YOUR ANSWER</Text><TextInput value={response} onChangeText={setResponse} multiline textAlignVertical="top" placeholder={activePart === 'mindset' ? 'Write what you found in your work…' : 'Paste your answer or explain what you made…'} placeholderTextColor="#858585" style={styles.textarea} /><PrimaryButton label={activePart === 'mindset' ? 'Save and continue' : 'Finish this lesson'} onPress={submit} /></>}
+    {!lessonDone && <><Text style={[shared.label, styles.answerLabel]}>YOUR ANSWER</Text><TextInput editable={!saving} value={response} onChangeText={setResponse} multiline textAlignVertical="top" placeholder={activePart === 'mindset' ? 'Write what you found in your work…' : 'Paste your answer or explain what you made…'} placeholderTextColor="#858585" style={styles.textarea} />{failed && <Text>Progress wasn’t saved. Please try again.</Text>}<PrimaryButton label={saving ? 'Saving…' : activePart === 'mindset' ? 'Save and continue' : 'Finish this lesson'} onPress={saving ? undefined : submit} /></>}
     {lessonDone && <View style={styles.success}><Text style={styles.successMark}>✓</Text><View style={{ flex: 1 }}><Text style={styles.successTitle}>Both skills demonstrated</Text><Text style={styles.successText}>You have completed the mindset and tool evidence for this lesson.</Text></View></View>}
     {lessonDone && nextLesson && <PrimaryButton label={`Unlock next: ${nextLesson.title}`} onPress={() => router.replace(`/lesson/${nextLesson.id}` as never)} style={styles.nextButton} />}
     {lessonDone && !nextLesson && <Text style={styles.finalText}>You completed the current learning path. Your final project unlocks next.</Text>}

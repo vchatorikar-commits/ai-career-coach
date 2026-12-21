@@ -1,19 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { PrimaryButton, colors } from '../components/ui';
 import { supabase } from '../lib/supabase';
-
-async function continueForUser(userId: string) {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('onboarding_completed')
-    .eq('id', userId)
-    .maybeSingle();
-  if (error) throw error;
-  router.replace(data?.onboarding_completed ? '/(tabs)' : '/assessment');
-}
 
 export default function Auth() {
   const { mode: requestedMode } = useLocalSearchParams<{ mode?: string }>();
@@ -24,9 +14,6 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    setMode(requestedMode === 'signIn' ? 'signIn' : 'signUp');
-  }, [requestedMode]);
 
   const submit = async () => {
     if (!email.includes('@') || password.length < 8) return Alert.alert('Check your details', 'Use a valid email address and a password with at least 8 characters.');
@@ -54,7 +41,7 @@ export default function Auth() {
         return;
       }
       if (!result.data.user) throw new Error('We could not create a user session. Please try again.');
-      await continueForUser(result.data.user.id);
+      // The protected navigator routes the signed-in session after profile loading.
     } catch (error) {
       Alert.alert('Could not continue', error instanceof Error ? error.message : 'Please check your connection and try again.');
     } finally {

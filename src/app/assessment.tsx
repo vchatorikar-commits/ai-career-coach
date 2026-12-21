@@ -1,46 +1,78 @@
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { PrimaryButton, colors, shared } from '../components/ui';
 import { useCoach } from '../context/coach';
-import { roleSuggestions } from '../data/role-recommendations';
+import { suggestRoles, generateAiCareerPlan } from '../lib/ai';
+import { buildLearningPlan, type LearningPlan } from '../data/course-planner';
+import { roleSuggestions, type RoleSuggestion } from '../data/role-recommendations';
 
 const goals = ['Grow in my current role', 'Move into an AI role', 'Build AI for my business'];
 const timeOptions = ['2–3 hours / week', '4–6 hours / week', '7+ hours / week'];
 
 export default function Assessment() {
-  const { profile, updateProfile, finishAssessment } = useCoach();
+  const { profile: saved, finishAssessment } = useCoach();
+  const [profile, setProfile] = useState(saved);
+  const [message, setMessage] = useState('');
+  const [backup, setBackup] = useState(false);
+  const [suggestions, setSuggestions] = useState<RoleSuggestion[]>([]);
+  const updateProfile = (change: Partial<typeof profile>) => {
+    setMessage('');
+    setProfile(current => ({ ...current, ...change }));
+  };
+  const go = (page: number) => {
+    setMessage('');
+    setStep(page);
+  };
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
-  const suggestions = useMemo(() => roleSuggestions(profile), [profile.role, profile.resumeText, profile.goal]);
   const labels = ['Your background', 'Your direction', 'Your target role', 'Your pace'];
 
-  const next = async () => {
-    if (step === 1 && (!profile.name.trim() || !profile.role.trim())) {
-      return Alert.alert('Tell us about your work', 'Add your name and current role first.');
+  const next = async (basic = false) => {
+    if (saving) return;
+    if (step === 1) {
+      if (!profile.name.trim() || !profile.role.trim()) return setMessage('Add your name and current role first.');
+      return go(2);
     }
-    if (step === 3 && !profile.targetRole.trim()) {
-      return Alert.alert('Choose a target role', 'Choose one suggested role or write the role you want to work toward.');
+    if (step === 3) {
+      if (!profile.targetRole.trim()) return setMessage('Choose a role or type your own.');
+      return go(4);
     }
-    if (step < 4) return setStep(step + 1);
-
     setSaving(true);
+    setMessage('');
     try {
-      await finishAssessment();
+      if (step === 2) {
+        try {
+          setSuggestions(await suggestRoles(profile));
+          setBackup(false);
+        } catch {
+          setSuggestions(roleSuggestions(profile));
+          setBackup(true);
+        }
+        go(3);
+        return;
+      }
+      let plan: LearningPlan;
+      try {
+        plan = basic ? buildLearningPlan(profile) : await generateAiCareerPlan(profile);
+      } catch {
+        return setMessage('AI could not build your plan. Try again or use the basic plan.');
+      }
+      await finishAssessment(profile, plan);
       router.replace('/recommendations');
-    } catch (error) {
-      Alert.alert('Could not save your plan', error instanceof Error ? error.message : 'Please try again.');
+    } catch {
+      setMessage('We couldn’t save your plan. Check your connection and try again.');
     } finally {
       setSaving(false);
     }
   };
 
-  return <SafeAreaView style={shared.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <View style={styles.top}>
-      <Text style={styles.back} onPress={() => step > 1 ? setStep(step - 1) : router.back()}>‹</Text>
+  return <SafeAreaView style={shared.screen}><ScrollView key={step} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <View pointerEvents={saving ? "none" : "auto"}><View style={styles.top}>
+      <Text style={styles.back} onPress={() => step > 1 ? go(step - 1) : router.back()}>‹</Text>
       <Text style={styles.step}>STEP {step} OF 4 · {labels[step - 1].toUpperCase()}</Text>
-      <Text style={styles.skip} onPress={() => router.replace('/(tabs)')}>Skip</Text>
+      <View />
     </View>
     <View style={styles.progress}><View style={[styles.progressFill, { width: `${step * 25}%` }]} /></View>
 
@@ -49,7 +81,7 @@ export default function Assessment() {
       <Text style={[shared.body, styles.intro]}>Paste the main parts of your resume. We use this to suggest an AI path that fits your real experience.</Text>
       <Text style={shared.label}>RESUME OR WORK SUMMARY</Text>
       <TextInput value={profile.resumeText} onChangeText={resumeText => updateProfile({ resumeText })} multiline textAlignVertical="top" placeholder="Paste your experience, skills, tools, and achievements…" placeholderTextColor="#858585" style={styles.textarea} />
-      <Text style={styles.helper}>You can paste the important parts. File upload will be added later.</Text>
+      <Text style={styles.helper}>Only include work details. Leave out phone numbers, client names and private information.</Text>
       <Text style={[shared.label, styles.fieldLabel]}>YOUR NAME</Text>
       <TextInput value={profile.name} onChangeText={name => updateProfile({ name })} style={styles.input} placeholder="Your name" />
       <Text style={[shared.label, styles.fieldLabel]}>CURRENT ROLE</Text>
@@ -61,14 +93,14 @@ export default function Assessment() {
 
     {step === 2 && <View>
       <Text style={shared.heading}>What do you want{'\n'}AI to help you do?</Text>
-      <Text style={[shared.body, styles.intro]}>Choose one simple direction. We will suggest realistic roles after this.</Text>
+      <Text style={[shared.body, styles.intro]}>Choose a direction. When you continue, OpenAI uses your work summary, role, location and choices to suggest roles and build your plan.</Text>
       <OptionList options={goals} selected={profile.goal} onSelect={goal => { updateProfile({ goal, targetRole: '' }); }} />
       <View style={styles.note}><Text style={styles.noteTitle}>You will choose the role</Text><Text style={styles.noteText}>Next, we will show a few roles that fit your background. You can also type your own goal.</Text></View>
     </View>}
 
     {step === 3 && <View>
       <Text style={shared.heading}>Choose where you{'\n'}want to go.</Text>
-      <Text style={[shared.body, styles.intro]}>These are starting suggestions based on your background and direction. Read them, then choose one path.</Text>
+      <Text style={[shared.body, styles.intro]}>{backup ? 'AI is unavailable. These are standard suggestions. Go back to try again.' : 'Choose a suggestion based on your experience, or type your own role.'}</Text>
       <View style={styles.suggestions}>{suggestions.map(item => {
         const selected = profile.targetRole === item.title;
         return <Pressable key={item.title} onPress={() => updateProfile({ targetRole: item.title })} style={[styles.roleCard, selected && styles.roleCardSelected]}>
@@ -79,7 +111,7 @@ export default function Assessment() {
         </Pressable>;
       })}</View>
       <Text style={[shared.label, styles.ownLabel]}>OR WRITE YOUR OWN TARGET ROLE</Text>
-      <TextInput value={profile.targetRole} onChangeText={targetRole => updateProfile({ targetRole })} style={styles.input} placeholder="For example: AI finance consultant" />
+      <TextInput maxLength={160} value={profile.targetRole} onChangeText={targetRole => updateProfile({ targetRole })} style={styles.input} placeholder="For example: AI finance consultant" />
     </View>}
 
     {step === 4 && <View>
@@ -89,7 +121,10 @@ export default function Assessment() {
       <View style={styles.note}><Text style={styles.noteTitle}>Your plan is practical</Text><Text style={styles.noteText}>Each stage gives you one useful skill and one piece of proof you can show.</Text></View>
     </View>}
 
-    <PrimaryButton label={saving ? 'Creating your roadmap…' : step === 4 ? 'See my roadmap' : 'Continue'} onPress={saving ? undefined : next} style={styles.button} />
+    </View>
+    {!!message && <Text accessibilityRole="alert" style={styles.noteText}>{message}</Text>}
+    {step === 4 && message.startsWith('AI ') && <Text style={styles.noteTitle} onPress={() => next(true)}>Use the basic 8-week plan</Text>}
+    <PrimaryButton label={saving ? (step === 2 ? 'Finding roles…' : 'Creating your roadmap…') : step === 4 ? 'See my roadmap' : 'Continue'} onPress={saving ? undefined : () => next()} style={styles.button} />
   </ScrollView></SafeAreaView>;
 }
 

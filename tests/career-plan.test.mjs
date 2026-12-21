@@ -1,0 +1,45 @@
+// Run with Node 24: node --test tests/career-plan.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validRoles, validPlan } from '../supabase/functions/generate-career-plan/contract.ts';
+
+const role = { title: 'AI Finance Analyst', whyItFits: 'Uses accounting skills', whatTheyDo: 'Check invoices', portfolioProject: 'Invoice review' };
+const roles = [role, { ...role, title: 'Finance Automation Specialist' }];
+const weeks = Array.from({ length: 8 }, (_, i) => ({ week: i + 1, title: 'Check invoices', outcome: 'Report' }));
+const plan = { title: 'Build a report', destinationRole: role.title, outcome: 'Report', rationale: 'Uses existing skills', weeks };
+
+test('requires 2 or 3 different complete roles', () => {
+  assert.ok(validRoles(roles));
+  for (const invalid of [[role], [...roles, ...roles], [role, role], [role, {}], [role, null]]) {
+    assert.equal(validRoles(invalid), false);
+  }
+});
+
+test('requires the chosen destination and eight ordered, complete weeks', () => {
+  assert.ok(validPlan(plan, role.title));
+  assert.equal(validPlan(plan, 'Different role'), false);
+  for (const invalid of [weeks.slice(1), weeks.toReversed(), [...weeks, weeks[0]], weeks.with(1, null), weeks.with(0, { ...weeks[0], outcome: ' ' })]) {
+    assert.equal(validPlan({ ...plan, weeks: invalid }, role.title), false);
+  }
+});
+
+test('checks sign-in, both planner modes and upstream failures with simulated services', async t => {
+  let handler;
+  globalThis.Deno = { env: { get: () => 'test' }, serve: fn => { handler = fn; } };
+  t.after(() => { delete globalThis.Deno; });
+  await import('../supabase/functions/generate-career-plan/index.ts');
+  let result = { suggestedRoles: roles };
+  const calls = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/user')
+    ? Response.json({ id: 'test' })
+    : Response.json({ choices: [{ message: { content: JSON.stringify(result) } }] }));
+  const invoke = (mode, headers = { Authorization: 'Bearer test' }) => handler(new Request('https://example.invalid', {
+    method: 'POST', headers, body: JSON.stringify({ mode, learner: { role: 'Accountant', selectedRole: role.title } }),
+  }));
+  assert.equal((await invoke('roles', {})).status, 401);
+  assert.equal(calls.mock.callCount(), 0);
+  assert.deepEqual(await (await invoke('roles')).json(), result);
+  result = { plan };
+  assert.deepEqual(await (await invoke('plan')).json(), result);
+  result = { plan: { ...plan, weeks: [] } };
+  assert.equal((await invoke('plan')).status, 502);
+});

@@ -1,31 +1,31 @@
 import { supabase } from './supabase';
-import type { LearnerContext, LearningPlan } from '../data/course-planner';
+import type { LearnerContext } from '../data/course-planner';
+import { validPlan, validRoles } from '../../supabase/functions/generate-career-plan/contract';
 
-export type SuggestedRole = {
-  title: string;
-  whyItFits: string;
-  whatTheyDo: string;
-  skillsToBuild: string[];
-  portfolioProject: string;
-  marketNote: string;
-};
-
-export type AiCareerPlan = {
-  suggestedRoles: SuggestedRole[];
-  recommendedRole: string;
-  plan: LearningPlan & { destinationRole: string };
-};
-
-// This invokes Supabase, which holds the OpenAI key. No AI key is ever present
-// in the app bundle or sent to Vercel.
-export async function generateAiCareerPlan(
-  learner: LearnerContext & { location?: string; selectedRole?: string },
-): Promise<AiCareerPlan> {
+async function request(mode: 'roles' | 'plan', profile: LearnerContext) {
+  const { role, location, goal, resumeText, extraContext, targetRole, hours } = profile;
   const { data, error } = await supabase.functions.invoke('generate-career-plan', {
-    body: { learner },
+    body: { mode, learner: {
+      role, location, goal, resumeText: resumeText.slice(0, 9000), extraContext,
+      ...(mode === 'plan' ? { selectedRole: targetRole.trim(), hours } : {}),
+    } },
+    timeout: 45000,
   });
   if (error) throw error;
-  if (data?.error) throw new Error(data.error);
-  return data as AiCareerPlan;
+  return data;
+}
+
+export async function suggestRoles(profile: LearnerContext) {
+  const data = await request('roles', profile);
+  const roles: unknown = data?.suggestedRoles;
+  if (!validRoles(roles)) throw new Error('Incomplete suggestions');
+  return roles.map(({ portfolioProject, ...role }) => ({ ...role, project: portfolioProject }));
+}
+
+export async function generateAiCareerPlan(profile: LearnerContext) {
+  const data = await request('plan', profile);
+  const plan: unknown = data?.plan;
+  if (!validPlan(plan, profile.targetRole)) throw new Error('Incomplete plan');
+  return plan;
 }
 

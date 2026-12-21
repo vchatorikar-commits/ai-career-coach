@@ -1,9 +1,9 @@
-import { ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuth } from '../context/auth';
+import { useCoach } from '../context/coach';
 
 export default function Index() {
-  const { user, loading } = useAuth();
-  if (loading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
-  return <Redirect href={user ? '/(tabs)' : '/onboarding'} />;
+  const { user } = useAuth();
+  const { assessmentDone } = useCoach();
+  return <Redirect href={!user ? '/onboarding' : assessmentDone ? '/(tabs)' : '/assessment'} />;
 }

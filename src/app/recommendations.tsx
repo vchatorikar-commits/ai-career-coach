@@ -5,7 +5,7 @@ import { PrimaryButton, colors, shared } from '../components/ui';
 import { useCoach } from '../context/coach';
 
 export default function Recommendations() {
-  const { profile, plan } = useCoach();
+  const { plan } = useCoach();
   const stages = [
     { number: '1', label: 'START HERE', title: 'Find your AI opportunity', copy: plan.weeks.slice(0, 2).map(item => item.title).join(' → ') },
     { number: '2', label: 'BUILD SKILL', title: 'Learn by doing', copy: plan.weeks.slice(2, 4).map(item => item.title).join(' → ') },
@@ -17,14 +17,14 @@ export default function Recommendations() {
     <Text style={styles.eyebrow}>YOUR PERSONAL AI PATH</Text>
     <Text style={styles.lead}>You are working toward</Text>
     <Text style={styles.destination}>{plan.destinationRole}</Text>
-    <Text style={[shared.body, styles.intro]}>This is a practical path based on your experience as a {profile.role || 'professional'}{profile.location ? ` in ${profile.location}` : ''}.</Text>
+    <Text style={[shared.body, styles.intro]}>{plan.rationale}</Text>
     <View style={styles.outcome}><Text style={styles.outcomeLabel}>WHAT YOU WILL BE ABLE TO SHOW</Text><Text style={styles.outcomeText}>{plan.outcome}</Text></View>
     <Text style={styles.sectionLabel}>YOUR 8-WEEK ROADMAP</Text>
     <View style={styles.path}>{stages.map((stage, index) => <View key={stage.number} style={styles.stage}><View style={styles.stageNumber}><Text style={styles.stageNumberText}>{stage.number}</Text></View>{index < stages.length - 1 && <View style={styles.line} />}<View style={styles.stageContent}><Text style={styles.stageLabel}>{stage.label}</Text><Text style={styles.stageTitle}>{stage.title}</Text><Text style={styles.stageCopy}>{stage.copy}</Text></View></View>)}<View style={styles.goalEnd}><Text style={styles.goalEndLabel}>YOUR DESTINATION</Text><Text style={styles.goalEndTitle}>{plan.destinationRole}</Text></View></View>
     <Text style={styles.sectionLabel}>THE FULL PLAN</Text>
     <View style={styles.weeks}>{plan.weeks.map(item => <View key={item.week} style={styles.week}><View style={styles.weekNumber}><Text style={styles.weekNumberText}>{item.week}</Text></View><View style={styles.weekText}><Text style={styles.weekTitle}>{item.title}</Text><Text style={styles.weekOutcome}>{item.outcome}</Text></View></View>)}</View>
     <View style={styles.edit}><Text style={styles.editTitle}>Want a different destination?</Text><Text style={styles.editText}>You can change your background, direction, or target role before you start.</Text><Text onPress={() => router.replace('/assessment')} style={styles.editAction}>Change my details</Text></View>
-    <PrimaryButton label={`Start my ${plan.destinationRole} path`} onPress={() => router.replace('/(tabs)')} style={styles.button} />
+    <PrimaryButton label={`Go to my lessons`} onPress={() => router.replace('/(tabs)')} style={styles.button} />
   </ScrollView></SafeAreaView>;
 }
 

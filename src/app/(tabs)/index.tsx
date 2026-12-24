@@ -1,7 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { lessons } from '../../data/curriculum';
 import { ProgressBar, colors, shared } from '../../components/ui';
 import { useCoach } from '../../context/coach';
 
@@ -13,7 +12,7 @@ function greeting() {
 }
 
 export default function Home() {
-  const { profile, plan, completedLessons, isLessonUnlocked } = useCoach();
+  const { profile, plan, lessons, completedLessons, isLessonUnlocked } = useCoach();
   const currentIndex = lessons.findIndex(lesson => !completedLessons.includes(lesson.id));
   const activeIndex = currentIndex === -1 ? lessons.length - 1 : currentIndex;
   const currentLesson = lessons[activeIndex];

@@ -11,7 +11,7 @@ An Expo + React Native mobile MVP for an AI career coach and personalized learni
 - Practical assignment submission and rubric-style feedback
 - Skill-development and milestone progress views
 
-The initial app deliberately uses seeded curriculum and in-memory learner state. It is a working product flow without requiring any secret keys or backend setup.
+Accounts, plans, lesson answers and progress are saved in Supabase. OpenAI suggests roles and writes the 8-week plan, each lesson, coach replies and practice feedback. If OpenAI is unavailable, learners see standard lessons.
 
 ## Run on a phone
 
@@ -23,6 +23,7 @@ The initial app deliberately uses seeded curriculum and in-memory learner state.
 
 ```bash
 npm run typecheck
+npm test
 npx expo export --platform android
 ```
 
@@ -46,13 +47,13 @@ For a phone shortcut, open the production URL in the mobile browser and use
 the browser's **Add to Home Screen** action. The web version is not yet an
 offline-capable PWA; it will still open as a convenient home-screen shortcut.
 
-## Next production milestone
+## AI and backend
 
-Connect Supabase for authentication, persisted learner profiles, curriculum tables, submissions, and row-level security. The OpenAI-powered career planner lives in `supabase/functions/generate-career-plan` so API keys never reach the mobile app.
+The OpenAI-powered career planner lives in `supabase/functions/generate-career-plan` so API keys never reach the mobile app.
 
-### Deploy the secure AI planner
+### Deploy the secure AI function
 
-The project expects `OPENAI_API_KEY` to be set as a Supabase Edge Function secret. It must never be named with `EXPO_PUBLIC_`, added to `.env`, committed, or placed in Vercel.
+The project expects `OPENAI_API_KEY` to be set as a Supabase Edge Function secret. It must never be named with `EXPO_PUBLIC_`, added to `.env`, committed, or placed in Vercel. The default model is `gpt-6-luna`; set the optional `OPENAI_MODEL` secret to use another.
 
 After logging in to the Supabase CLI and linking the right project, deploy only the function:
 
@@ -60,4 +61,4 @@ After logging in to the Supabase CLI and linking the right project, deploy only 
 supabase functions deploy generate-career-plan
 ```
 
-The app calls this function using the signed-in learner's Supabase session. The function verifies that session before calling OpenAI, applies Pathway's curriculum rules, and returns structured role suggestions plus exactly eight roadmap weeks.
+The app calls this function using the signed-in learner's Supabase session. The function verifies that session before calling OpenAI, applies Pathway's curriculum rules, and checks every result before returning it. Deploy it again whenever a file in its folder changes.

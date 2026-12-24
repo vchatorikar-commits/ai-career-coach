@@ -1,14 +1,16 @@
 import { supabase } from './supabase';
 import type { LearnerContext } from '../data/course-planner';
-import { validPlan, validRoles } from '../../supabase/functions/generate-career-plan/contract';
+import { validFeedback, validLesson, validPlan, validReply, validRoles } from '../../supabase/functions/generate-career-plan/contract';
 
-async function request(mode: 'roles' | 'plan', profile: LearnerContext) {
+export type LessonTask = { week: number; title: string; outcome: string; projectOutcome: string; earlierWeeks: string[]; message?: string };
+
+async function request(mode: 'roles' | 'plan' | 'lesson' | 'coach' | 'feedback', profile: LearnerContext, task?: LessonTask) {
   const { role, location, goal, resumeText, extraContext, targetRole, hours } = profile;
   const { data, error } = await supabase.functions.invoke('generate-career-plan', {
     body: { mode, learner: {
       role, location, goal, resumeText: resumeText.slice(0, 9000), extraContext,
-      ...(mode === 'plan' ? { selectedRole: targetRole.trim(), hours } : {}),
-    } },
+      ...(mode !== 'roles' ? { selectedRole: targetRole.trim(), hours } : {}),
+    }, task },
     timeout: 45000,
   });
   if (error) throw error;
@@ -29,3 +31,20 @@ export async function generateAiCareerPlan(profile: LearnerContext) {
   return plan;
 }
 
+export async function generateLesson(profile: LearnerContext, task: LessonTask) {
+  const lesson: unknown = (await request('lesson', profile, task))?.lesson;
+  if (!validLesson(lesson)) throw new Error('Incomplete lesson');
+  return lesson;
+}
+
+export async function requestCoachReply(profile: LearnerContext, task: LessonTask) {
+  const reply: unknown = (await request('coach', profile, task))?.reply;
+  if (!validReply(reply)) throw new Error('Incomplete reply');
+  return reply;
+}
+
+export async function requestFeedback(profile: LearnerContext, task: LessonTask) {
+  const feedback: unknown = (await request('feedback', profile, task))?.feedback;
+  if (!validFeedback(feedback)) throw new Error('Incomplete feedback');
+  return feedback;
+}

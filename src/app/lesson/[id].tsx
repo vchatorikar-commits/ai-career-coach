@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { lessons } from '../../data/curriculum';
-import { Pill, PrimaryButton, ProgressBar, colors, shared } from '../../components/ui';
+import type { Lesson as LessonData } from '../../data/curriculum';
+import { ErrorText, Pill, PrimaryButton, ProgressBar, colors, shared } from '../../components/ui';
 import { useCoach } from '../../context/coach';
 
 function lessonExample(lessonId: string, role: string) {
@@ -17,45 +17,54 @@ function lessonExample(lessonId: string, role: string) {
   return examples[lessonId] ?? 'Use a real example from your work so the lesson feels useful straight away.';
 }
 
-function pathwayGuide(lessonId: string, role: string, task: string) {
-  const work = task.trim() || 'the job you do often';
-  const learnerRole = role || 'your role';
-  if (lessonId === 'ai-foundations') return `You said you want help with “${work}”. As a ${learnerRole}, start small: give Pathway the job, who it is for, and what a good result looks like. Then check the first answer before you use it.`;
-  if (lessonId === 'workflow-design') return `Here is a simple plan for “${work}”: 1. You give the starting information. 2. AI makes a first draft or sorts the information. 3. You check it. 4. You share or use the final result.`;
-  if (lessonId === 'prompt-systems') return `Try this: “Help me with ${work}. I work as a ${learnerRole}. The answer is for [who it is for]. Keep it clear and short. Ask me questions if you need more information.”`;
-  return `For “${work}”, choose one simple check: time saved, fewer mistakes, faster replies, or clearer work. Write down what happens today, then check it again after one week.`;
-}
-
 export default function Lesson() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  // A new key gives each lesson its own answer box and starting tab.
+  return <LessonScreen key={id} id={id} />;
+}
+
+function LessonScreen({ id }: { id: string }) {
+  const { profile, plan, lessons, answers, completedCheckpoints, completeCheckpoint, isLessonUnlocked, isPersonalised, personaliseLesson } = useCoach();
   const lessonIndex = lessons.findIndex(item => item.id === id);
   const lesson = lessons[lessonIndex >= 0 ? lessonIndex : 0];
-  const { profile, plan, completedCheckpoints, completeCheckpoint, isLessonUnlocked } = useCoach();
-  const [activePart, setActivePart] = useState<'mindset' | 'tool'>('mindset');
   const [response, setResponse] = useState('');
   const humanId = `${lesson.id}:human`;
   const toolId = `${lesson.id}:tool`;
   const humanDone = completedCheckpoints.includes(humanId);
   const toolDone = completedCheckpoints.includes(toolId);
+  const [activePart, setActivePart] = useState<'mindset' | 'tool'>(humanDone && !toolDone ? 'tool' : 'mindset');
   const lessonDone = humanDone && toolDone;
   const nextLesson = lessons[lessonIndex + 1];
   const stepCount = useMemo(() => (humanDone ? 1 : 0) + (toolDone ? 1 : 0), [humanDone, toolDone]);
   const locked = !isLessonUnlocked(lesson.id);
 
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState('');
+  const needsPersonalising = !locked && !lessonDone && !isPersonalised(lesson.id);
+  const [writing, setWriting] = useState(needsPersonalising);
+  const [writeFailed, setWriteFailed] = useState(false);
+  const personalise = async () => {
+    setWriting(true);
+    setWriteFailed(false);
+    try { await personaliseLesson(lesson.id); } catch { setWriteFailed(true); } finally { setWriting(false); }
+  };
+  useEffect(() => {
+    if (needsPersonalising) personalise();
+    // Only when the lesson opens. After a failure the learner chooses when to retry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const submit = async () => {
     if (saving) return;
-    if (response.trim().length < 24) return Alert.alert('Add a little more detail', 'Write at least a few sentences so your coach can check your thinking.');
+    if (response.trim().length < 24) return setMessage('Add a little more detail. Write at least a sentence or two.');
     const checkpoint = activePart === 'mindset' ? humanId : toolId;
     setSaving(true);
-    setFailed(false);
+    setMessage('');
     try {
-      await completeCheckpoint(checkpoint);
+      await completeCheckpoint(checkpoint, response.trim());
       setResponse('');
       if (activePart === 'mindset') setActivePart('tool');
     } catch {
-      setFailed(true);
+      setMessage('Your progress wasn’t saved. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -63,28 +72,44 @@ export default function Lesson() {
 
   if (locked) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><Text style={styles.lockNumber}>LOCKED</Text><Text style={shared.heading}>Finish the lesson before this one.</Text><Text style={[shared.body, styles.lockCopy]}>Complete both short assignments in “{lessons[lessonIndex - 1].title}” to open this lesson.</Text><PrimaryButton label="Go to my current lesson" onPress={() => router.replace(`/lesson/${lessons[lessonIndex - 1].id}` as never)} /></View></SafeAreaView>;
 
-  return <SafeAreaView style={shared.screen} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
+  if (writing) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><ActivityIndicator color={colors.dark} /><Text style={[shared.body, styles.lockCopy, { textAlign: 'center' }]}>Writing this lesson for your work…</Text></View></SafeAreaView>;
+
+  return <SafeAreaView style={shared.screen} edges={['top']}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Text style={styles.close} onPress={() => router.back()}>‹  Back to roadmap</Text>
     <Pill color={colors.sage}>{lesson.module.toUpperCase()}</Pill>
     <Text style={[shared.heading, styles.title]}>{lesson.title}</Text>
-    <Text style={[shared.body, styles.intro]}>Made for your work as a {profile.role || 'professional'}. Learn one simple idea, try it, then show what you did.</Text>
+    <Text style={[shared.body, styles.intro]}>{lesson.summary}</Text>
+    {writeFailed && <View style={{ marginTop: 16 }}><ErrorText>AI could not personalise this lesson, so this is the standard version.</ErrorText><Text accessibilityRole="button" onPress={personalise} style={styles.planTitle}>Try again</Text></View>}
     <View style={styles.lessonPlan}><Text style={styles.planLabel}>LESSON PLAN · {lesson.duration}</Text><View style={styles.planRow}><Text style={styles.planNumber}>1</Text><View><Text style={styles.planTitle}>Understand the main idea</Text><Text style={styles.planCopy}>{lesson.humanSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>2</Text><View><Text style={styles.planTitle}>Try it in your own work</Text><Text style={styles.planCopy}>{lesson.technicalSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>3</Text><View><Text style={styles.planTitle}>Complete both tasks</Text><Text style={styles.planCopy}>Finishing both unlocks the next lesson.</Text></View></View></View>
-    <View style={styles.example}><Text style={styles.exampleLabel}>YOUR WEEKLY GOAL</Text><Text style={styles.exampleText}>{plan.weeks[lessonIndex]?.outcome ?? lessonExample(lesson.id, profile.role)}</Text></View>
+    <View style={styles.example}><Text style={styles.exampleLabel}>YOUR WEEKLY GOAL</Text><Text style={styles.exampleText}>{plan.weeks[lessonIndex >= 0 ? lessonIndex : 0].outcome}</Text></View>
+    <View style={styles.example}><Text style={styles.exampleLabel}>IN YOUR WORK</Text><Text style={styles.exampleText}>{lesson.example ?? lessonExample(lesson.id, profile.role)}</Text></View>
     <View style={styles.progressCard}><View style={styles.progressTop}><Text style={styles.progressLabel}>THIS LESSON</Text><Text style={styles.progressCount}>{stepCount}/2 evidence checks</Text></View><ProgressBar value={stepCount * 50} /></View>
     <View style={styles.tabs}><Pressable onPress={() => setActivePart('mindset')} style={[styles.tab, activePart === 'mindset' && styles.activeTab]}><Text style={[styles.tabText, activePart === 'mindset' && styles.activeTabText]}>01  Understand</Text><Text style={styles.tick}>{humanDone ? '✓' : ''}</Text></Pressable><Pressable disabled={!humanDone} onPress={() => setActivePart('tool')} style={[styles.tab, activePart === 'tool' && styles.activeTab, !humanDone && styles.tabLocked]}><Text style={[styles.tabText, activePart === 'tool' && styles.activeTabText]}>02  Try it</Text><Text style={styles.tick}>{toolDone ? '✓' : !humanDone ? '🔒' : ''}</Text></Pressable></View>
-    {activePart === 'mindset' ? <MindsetPart lesson={lesson} done={humanDone} /> : <ToolPart lesson={lesson} done={toolDone} role={profile.role} />}
-    {!lessonDone && <><Text style={[shared.label, styles.answerLabel]}>YOUR ANSWER</Text><TextInput editable={!saving} value={response} onChangeText={setResponse} multiline textAlignVertical="top" placeholder={activePart === 'mindset' ? 'Write what you found in your work…' : 'Paste your answer or explain what you made…'} placeholderTextColor="#858585" style={styles.textarea} />{failed && <Text>Progress wasn’t saved. Please try again.</Text>}<PrimaryButton label={saving ? 'Saving…' : activePart === 'mindset' ? 'Save and continue' : 'Finish this lesson'} onPress={saving ? undefined : submit} /></>}
+    {activePart === 'mindset' ? <MindsetPart lesson={lesson} done={humanDone} /> : <ToolPart lesson={lesson} done={toolDone} />}
+    {!!answers[activePart === 'mindset' ? humanId : toolId] && <View style={styles.example}><Text style={styles.exampleLabel}>YOUR SAVED ANSWER</Text><Text style={styles.exampleText}>{answers[activePart === 'mindset' ? humanId : toolId]}</Text></View>}
+    {!(activePart === 'mindset' ? humanDone : toolDone) && <><Text style={[shared.label, styles.answerLabel]}>YOUR ANSWER</Text><TextInput maxLength={4000} editable={!saving} value={response} onChangeText={setResponse} multiline textAlignVertical="top" placeholder={activePart === 'mindset' ? 'Write what you found in your work…' : 'Paste your answer or explain what you made…'} placeholderTextColor="#858585" style={styles.textarea} /><ErrorText>{message}</ErrorText><PrimaryButton label={saving ? 'Saving…' : activePart === 'mindset' ? 'Save and continue' : 'Finish this lesson'} onPress={saving ? undefined : submit} /></>}
     {lessonDone && <View style={styles.success}><Text style={styles.successMark}>✓</Text><View style={{ flex: 1 }}><Text style={styles.successTitle}>Both skills demonstrated</Text><Text style={styles.successText}>You have completed the mindset and tool evidence for this lesson.</Text></View></View>}
     {lessonDone && nextLesson && <PrimaryButton label={`Unlock next: ${nextLesson.title}`} onPress={() => router.replace(`/lesson/${nextLesson.id}` as never)} style={styles.nextButton} />}
-    {lessonDone && !nextLesson && <Text style={styles.finalText}>You completed the current learning path. Your final project unlocks next.</Text>}
+    {lessonDone && !nextLesson && <Text style={styles.finalText}>You completed all eight weeks. Your work is ready to share.</Text>}
   </ScrollView></SafeAreaView>;
 }
 
-function MindsetPart({ lesson, done }: { lesson: typeof lessons[number]; done: boolean }) { return <View><View style={[styles.modeCard, { backgroundColor: colors.purple }]}><Text style={styles.modeEyebrow}>FIRST, UNDERSTAND</Text><Text style={styles.modeTitle}>{lesson.humanSkill.title}</Text><Text style={styles.modeCopy}>{lesson.humanSkill.principle}</Text></View><View style={styles.diagram}><Text style={styles.diagramLabel}>A SIMPLE WAY TO START</Text><View style={styles.flow}><Text style={styles.box}>Your work</Text><Text style={styles.arrow}>→</Text><Text style={[styles.box, styles.highlightBox]}>Find a problem</Text><Text style={styles.arrow}>→</Text><Text style={styles.box}>Use AI</Text></View><Text style={styles.diagramCopy}>Understand the work first. Then choose how AI can help.</Text></View><Assignment title="Your first task" copy={lesson.humanSkill.assignment} done={done} /></View>; }
-function ToolPart({ lesson, done, role }: { lesson: typeof lessons[number]; done: boolean; role: string }) {
+function MindsetPart({ lesson, done }: { lesson: LessonData; done: boolean }) { return <View><View style={[styles.modeCard, { backgroundColor: colors.purple }]}><Text style={styles.modeEyebrow}>FIRST, UNDERSTAND</Text><Text style={styles.modeTitle}>{lesson.humanSkill.title}</Text><Text style={styles.modeCopy}>{lesson.humanSkill.principle}</Text></View><View style={styles.diagram}><Text style={styles.diagramLabel}>A SIMPLE WAY TO START</Text><View style={styles.flow}><Text style={styles.box}>Your work</Text><Text style={styles.arrow}>→</Text><Text style={[styles.box, styles.highlightBox]}>Find a problem</Text><Text style={styles.arrow}>→</Text><Text style={styles.box}>Use AI</Text></View><Text style={styles.diagramCopy}>Understand the work first. Then choose how AI can help.</Text></View><Assignment title="Your first task" copy={lesson.humanSkill.assignment} done={done} /></View>; }
+function ToolPart({ lesson, done }: { lesson: LessonData; done: boolean }) {
+  const { askCoach } = useCoach();
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState('');
   const [task, setTask] = useState('');
   const [guide, setGuide] = useState('');
-  return <View><View style={[styles.modeCard, { backgroundColor: colors.mint }]}><Text style={styles.modeEyebrow}>NOW, TRY IT HERE</Text><Text style={styles.modeTitle}>{lesson.technicalSkill.title}</Text><Text style={styles.modeCopy}>Stay in Pathway. Tell us about your work and we will give you a simple starting point.</Text></View><View style={styles.steps}><Text style={styles.stepsTitle}>DO THIS</Text>{lesson.technicalSkill.steps.map((step, index) => <View style={styles.step} key={step}><Text style={styles.stepNumber}>{index + 1}</Text><Text style={styles.stepText}>{step}</Text></View>)}</View><View style={guideStyles.guide}><Text style={guideStyles.guideLabel}>PATHWAY COACH</Text><Text style={guideStyles.guideQuestion}>What job do you do by hand?</Text><TextInput value={task} onChangeText={setTask} placeholder="For example: writing a weekly update" placeholderTextColor="#858585" style={guideStyles.guideInput} /><PrimaryButton label="Show me a simple starting point" onPress={() => setGuide(pathwayGuide(lesson.id, role, task))} style={guideStyles.guideButton} />{guide ? <View style={guideStyles.guideReply}><Text style={guideStyles.guideReplyLabel}>A SIMPLE START</Text><Text style={guideStyles.guideReplyText}>{guide}</Text></View> : null}</View><Assignment title="Show your work" copy={lesson.technicalSkill.assignment} done={done} /></View>;
+  const ask = async () => {
+    if (!task.trim()) return setAskError('Write a job or question first.');
+    setAsking(true);
+    setAskError('');
+    try { setGuide(await askCoach(lesson.id, task.trim())); }
+    catch { setAskError('Your coach could not answer right now. Please try again.'); }
+    finally { setAsking(false); }
+  };
+  return <View><View style={[styles.modeCard, { backgroundColor: colors.mint }]}><Text style={styles.modeEyebrow}>NOW, TRY IT HERE</Text><Text style={styles.modeTitle}>{lesson.technicalSkill.title}</Text><Text style={styles.modeCopy}>Tool for this lesson: {lesson.technicalSkill.tool}</Text></View><View style={styles.steps}><Text style={styles.stepsTitle}>DO THIS</Text>{lesson.technicalSkill.steps.map((step, index) => <View style={styles.step} key={step}><Text style={styles.stepNumber}>{index + 1}</Text><Text style={styles.stepText}>{step}</Text></View>)}</View><View style={guideStyles.guide}><Text style={guideStyles.guideLabel}>PATHWAY COACH</Text><Text style={guideStyles.guideQuestion}>Ask about this lesson or your own work</Text><TextInput maxLength={1000} editable={!asking} value={task} onChangeText={setTask} placeholder="For example: help me with my weekly update" placeholderTextColor="#858585" style={guideStyles.guideInput} /><PrimaryButton label={asking ? 'Thinking…' : 'Ask my coach'} onPress={asking ? undefined : ask} style={guideStyles.guideButton} /><View style={{ marginTop: 10 }}><ErrorText>{askError}</ErrorText></View>{guide ? <View style={guideStyles.guideReply}><Text style={guideStyles.guideReplyLabel}>YOUR COACH</Text><Text style={guideStyles.guideReplyText}>{guide}</Text><Text style={styles.planCopy}>AI can be wrong. Check it before you use it.</Text></View> : null}</View><Assignment title="Show your work" copy={lesson.technicalSkill.assignment} done={done} /></View>;
 }
 function Assignment({ title, copy, done }: { title: string; copy: string; done: boolean }) { return <View style={styles.assignment}><View style={styles.assignmentTop}><Text style={styles.assignmentLabel}>{title.toUpperCase()}</Text>{done && <Text style={styles.complete}>COMPLETED ✓</Text>}</View><Text style={styles.assignmentCopy}>{copy}</Text></View>; }
 

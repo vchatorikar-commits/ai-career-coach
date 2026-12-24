@@ -2,8 +2,15 @@ type Week = { week: number; title: string; outcome: string };
 export type Plan = { title: string; destinationRole: string; outcome: string; rationale: string; weeks: Week[] };
 export type Suggestion = { title: string; whyItFits: string; whatTheyDo: string; portfolioProject: string };
 
-function line(value: unknown): value is string {
-  return typeof value === 'string' && !!value.trim() && value.length <= 800 && !/https?:\/\//i.test(value);
+export type LessonContent = {
+  title: string; summary: string; example: string;
+  humanSkill: { title: string; principle: string; assignment: string };
+  technicalSkill: { tool: string; title: string; steps: string[]; assignment: string };
+};
+export type Feedback = { score: number; headline: string; strength: string; improve: string; nextStep: string };
+
+function line(value: unknown, limit = 800): value is string {
+  return typeof value === 'string' && !!value.trim() && value.length <= limit && !/https?:\/\//i.test(value);
 }
 
 export function validRoles(value: unknown): value is Suggestion[] {
@@ -19,4 +26,24 @@ export function validPlan(value: unknown, target: string): value is Plan {
     && line(p.destinationRole) && p.destinationRole.trim() === target.trim()
     && Array.isArray(p.weeks) && p.weeks.length === 8
     && p.weeks.every((w, i) => w && w.week === i + 1 && line(w.title) && line(w.outcome));
+}
+
+export function validLesson(value: unknown): value is LessonContent {
+  const l = value as Partial<LessonContent> | null;
+  const h = l?.humanSkill;
+  const t = l?.technicalSkill;
+  return !!l && line(l.title, 160) && line(l.summary) && line(l.example)
+    && !!h && line(h.title) && line(h.principle, 1500) && line(h.assignment)
+    && !!t && line(t.tool, 160) && line(t.title) && line(t.assignment)
+    && Array.isArray(t.steps) && t.steps.length >= 3 && t.steps.length <= 5 && t.steps.every(step => line(step));
+}
+
+export function validReply(value: unknown): value is string {
+  return line(value, 2500);
+}
+
+export function validFeedback(value: unknown): value is Feedback {
+  const f = value as Partial<Feedback> | null;
+  return !!f && Number.isInteger(f.score) && f.score! >= 0 && f.score! <= 100
+    && line(f.headline, 160) && line(f.strength) && line(f.improve) && line(f.nextStep);
 }

@@ -1,21 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Lesson as LessonData } from '../../data/curriculum';
-import { ErrorText, Pill, PrimaryButton, ProgressBar, colors, shared } from '../../components/ui';
+import { CoachChat } from '../../components/coach-chat';
+import { ErrorText, Pill, PrimaryButton, colors, shared } from '../../components/ui';
 import { useCoach } from '../../context/coach';
-
-function lessonExample(lessonId: string, role: string) {
-  const learnerRole = role || 'your role';
-  const examples: Record<string, string> = {
-    'ai-foundations': `As a ${learnerRole}, look for work you repeat: writing updates, sorting requests, preparing notes, or answering common questions. Choose one real task—not a made-up example.`,
-    'workflow-design': `As a ${learnerRole}, picture the task from start to finish. AI can prepare a draft or organise information; you decide what is correct and safe to send.`,
-    'prompt-systems': `As a ${learnerRole}, a reusable prompt can save time when the same kind of request appears again. Give AI your audience, your goal, and the format you want.`,
-    'measure-impact': `As a ${learnerRole}, keep the measure simple: minutes saved, fewer errors, faster replies, or clearer work. Pick one result you can check each week.`,
-  };
-  return examples[lessonId] ?? 'Use a real example from your work so the lesson feels useful straight away.';
-}
 
 export default function Lesson() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,7 +14,7 @@ export default function Lesson() {
 }
 
 function LessonScreen({ id }: { id: string }) {
-  const { profile, plan, lessons, answers, completedCheckpoints, completeCheckpoint, isLessonUnlocked, isPersonalised, personaliseLesson } = useCoach();
+  const { lessons, answers, completedCheckpoints, completeCheckpoint, isLessonUnlocked, isPersonalised, personaliseLesson } = useCoach();
   const lessonIndex = lessons.findIndex(item => item.id === id);
   const lesson = lessons[lessonIndex >= 0 ? lessonIndex : 0];
   const [response, setResponse] = useState('');
@@ -35,12 +25,11 @@ function LessonScreen({ id }: { id: string }) {
   const [activePart, setActivePart] = useState<'mindset' | 'tool'>(humanDone && !toolDone ? 'tool' : 'mindset');
   const lessonDone = humanDone && toolDone;
   const nextLesson = lessons[lessonIndex + 1];
-  const stepCount = useMemo(() => (humanDone ? 1 : 0) + (toolDone ? 1 : 0), [humanDone, toolDone]);
   const locked = !isLessonUnlocked(lesson.id);
 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const needsPersonalising = !locked && !lessonDone && !isPersonalised(lesson.id);
+  const needsPersonalising = !locked && !isPersonalised(lesson.id);
   const [writing, setWriting] = useState(needsPersonalising);
   const [writeFailed, setWriteFailed] = useState(false);
   const personalise = async () => {
@@ -55,7 +44,7 @@ function LessonScreen({ id }: { id: string }) {
   }, []);
   const submit = async () => {
     if (saving) return;
-    if (response.trim().length < 24) return setMessage('Add a little more detail. Write at least a sentence or two.');
+    if (response.trim().length < 10) return setMessage('Write one full sentence.');
     const checkpoint = activePart === 'mindset' ? humanId : toolId;
     setSaving(true);
     setMessage('');
@@ -70,49 +59,66 @@ function LessonScreen({ id }: { id: string }) {
     }
   };
 
-  if (locked) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><Text style={styles.lockNumber}>LOCKED</Text><Text style={shared.heading}>Finish the lesson before this one.</Text><Text style={[shared.body, styles.lockCopy]}>Complete both short assignments in “{lessons[lessonIndex - 1].title}” to open this lesson.</Text><PrimaryButton label="Go to my current lesson" onPress={() => router.replace(`/lesson/${lessons[lessonIndex - 1].id}` as never)} /></View></SafeAreaView>;
+  if (locked) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><Text style={styles.lockIcon}>🔒</Text><Text style={shared.heading}>Finish the lesson before this one.</Text><View style={{ height: 24 }} /><PrimaryButton label="Go to my current lesson" onPress={() => router.replace(`/lesson/${lessons[lessonIndex - 1].id}` as never)} /></View></SafeAreaView>;
 
-  if (writing) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><ActivityIndicator color={colors.dark} /><Text style={[shared.body, styles.lockCopy, { textAlign: 'center' }]}>Writing this lesson for your work…</Text></View></SafeAreaView>;
+  if (writing) return <SafeAreaView style={shared.screen} edges={['top']}><View style={styles.lockScreen}><ActivityIndicator color={colors.dark} /><Text style={[shared.body, styles.lockCopy, { textAlign: 'center' }]}>Making your lesson…</Text></View></SafeAreaView>;
 
+  const mindset = activePart === 'mindset';
+  const partDone = mindset ? humanDone : toolDone;
+  const savedAnswer = answers[mindset ? humanId : toolId];
   return <SafeAreaView style={shared.screen} edges={['top']}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Text style={styles.close} onPress={() => router.back()}>‹  Back to roadmap</Text>
-    <Pill color={colors.sage}>{lesson.module.toUpperCase()}</Pill>
+    <Text style={styles.close} onPress={() => router.back()}>‹  Back</Text>
+    <Pill color={colors.sage}>{lesson.module.split(' · ')[0]}</Pill>
     <Text style={[shared.heading, styles.title]}>{lesson.title}</Text>
-    <Text style={[shared.body, styles.intro]}>{lesson.summary}</Text>
-    {writeFailed && <View style={{ marginTop: 16 }}><ErrorText>AI could not personalise this lesson, so this is the standard version.</ErrorText><Text accessibilityRole="button" onPress={personalise} style={styles.planTitle}>Try again</Text></View>}
-    <View style={styles.lessonPlan}><Text style={styles.planLabel}>LESSON PLAN · {lesson.duration}</Text><View style={styles.planRow}><Text style={styles.planNumber}>1</Text><View><Text style={styles.planTitle}>Understand the main idea</Text><Text style={styles.planCopy}>{lesson.humanSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>2</Text><View><Text style={styles.planTitle}>Try it in your own work</Text><Text style={styles.planCopy}>{lesson.technicalSkill.title}</Text></View></View><View style={styles.planRow}><Text style={styles.planNumber}>3</Text><View><Text style={styles.planTitle}>Complete both tasks</Text><Text style={styles.planCopy}>Finishing both unlocks the next lesson.</Text></View></View></View>
-    <View style={styles.example}><Text style={styles.exampleLabel}>YOUR WEEKLY GOAL</Text><Text style={styles.exampleText}>{plan.weeks[lessonIndex >= 0 ? lessonIndex : 0].outcome}</Text></View>
-    <View style={styles.example}><Text style={styles.exampleLabel}>IN YOUR WORK</Text><Text style={styles.exampleText}>{lesson.example ?? lessonExample(lesson.id, profile.role)}</Text></View>
-    <View style={styles.progressCard}><View style={styles.progressTop}><Text style={styles.progressLabel}>THIS LESSON</Text><Text style={styles.progressCount}>{stepCount}/2 evidence checks</Text></View><ProgressBar value={stepCount * 50} /></View>
-    <View style={styles.tabs}><Pressable onPress={() => setActivePart('mindset')} style={[styles.tab, activePart === 'mindset' && styles.activeTab]}><Text style={[styles.tabText, activePart === 'mindset' && styles.activeTabText]}>01  Understand</Text><Text style={styles.tick}>{humanDone ? '✓' : ''}</Text></Pressable><Pressable disabled={!humanDone} onPress={() => setActivePart('tool')} style={[styles.tab, activePart === 'tool' && styles.activeTab, !humanDone && styles.tabLocked]}><Text style={[styles.tabText, activePart === 'tool' && styles.activeTabText]}>02  Try it</Text><Text style={styles.tick}>{toolDone ? '✓' : !humanDone ? '🔒' : ''}</Text></Pressable></View>
-    {activePart === 'mindset' ? <MindsetPart lesson={lesson} done={humanDone} /> : <ToolPart lesson={lesson} done={toolDone} />}
-    {!!answers[activePart === 'mindset' ? humanId : toolId] && <View style={styles.example}><Text style={styles.exampleLabel}>YOUR SAVED ANSWER</Text><Text style={styles.exampleText}>{answers[activePart === 'mindset' ? humanId : toolId]}</Text></View>}
-    {!(activePart === 'mindset' ? humanDone : toolDone) && <><Text style={[shared.label, styles.answerLabel]}>YOUR ANSWER</Text><TextInput maxLength={4000} editable={!saving} value={response} onChangeText={setResponse} multiline textAlignVertical="top" placeholder={activePart === 'mindset' ? 'Write what you found in your work…' : 'Paste your answer or explain what you made…'} placeholderTextColor="#858585" style={styles.textarea} /><ErrorText>{message}</ErrorText><PrimaryButton label={saving ? 'Saving…' : activePart === 'mindset' ? 'Save and continue' : 'Finish this lesson'} onPress={saving ? undefined : submit} /></>}
-    {lessonDone && <View style={styles.success}><Text style={styles.successMark}>✓</Text><View style={{ flex: 1 }}><Text style={styles.successTitle}>Both skills demonstrated</Text><Text style={styles.successText}>You have completed the mindset and tool evidence for this lesson.</Text></View></View>}
-    {lessonDone && nextLesson && <PrimaryButton label={`Unlock next: ${nextLesson.title}`} onPress={() => router.replace(`/lesson/${nextLesson.id}` as never)} style={styles.nextButton} />}
-    {lessonDone && !nextLesson && <Text style={styles.finalText}>You completed all eight weeks. Your work is ready to share.</Text>}
-  </ScrollView></SafeAreaView>;
+    {writeFailed && <View style={{ marginTop: 16 }}><ErrorText>AI could not make your lesson. This is a ready-made one.</ErrorText><Text accessibilityRole="button" onPress={personalise} style={styles.retry}>Try again</Text></View>}
+    <View style={styles.tabs}>
+      <Tab icon="💡" label="Learn" active={mindset} done={humanDone} onPress={() => setActivePart('mindset')} />
+      <Tab icon="✋" label="Do" active={!mindset} done={toolDone} locked={!humanDone} onPress={() => setActivePart('tool')} />
+    </View>
+    {mindset ? <LearnPart lesson={lesson} /> : <DoPart lesson={lesson} />}
+    <View style={styles.assignment}><Text style={styles.assignmentLabel}>{partDone ? '✅  DONE' : '✏️  YOUR TURN'}</Text><Text style={styles.assignmentCopy}>{mindset ? lesson.humanSkill.assignment : lesson.technicalSkill.assignment}</Text>{partDone && !!savedAnswer && <Text style={styles.savedAnswer}>{savedAnswer}</Text>}</View>
+    {!partDone && <><TextInput accessibilityLabel="Your answer" maxLength={4000} editable={!saving} value={response} onChangeText={setResponse} multiline textAlignVertical="top" placeholder={mindset && lesson.story ? `Like this: ${lesson.example}` : 'Write here…'} placeholderTextColor="#858585" style={styles.textarea} /><ErrorText>{message}</ErrorText><PrimaryButton label={saving ? 'Saving…' : mindset ? 'Next' : 'Finish'} onPress={saving ? undefined : submit} /></>}
+    {lessonDone && <Text style={styles.success}>{nextLesson ? '🎉  Lesson done!' : '🏆  You finished all 8 weeks!'}</Text>}
+    {lessonDone && nextLesson && <PrimaryButton label="Next lesson  →" onPress={() => router.replace(`/lesson/${nextLesson.id}` as never)} style={styles.nextButton} />}
+  </ScrollView><CoachChat lessonId={lesson.id} /></SafeAreaView>;
 }
 
-function MindsetPart({ lesson, done }: { lesson: LessonData; done: boolean }) { return <View><View style={[styles.modeCard, { backgroundColor: colors.purple }]}><Text style={styles.modeEyebrow}>FIRST, UNDERSTAND</Text><Text style={styles.modeTitle}>{lesson.humanSkill.title}</Text><Text style={styles.modeCopy}>{lesson.humanSkill.principle}</Text></View><View style={styles.diagram}><Text style={styles.diagramLabel}>A SIMPLE WAY TO START</Text><View style={styles.flow}><Text style={styles.box}>Your work</Text><Text style={styles.arrow}>→</Text><Text style={[styles.box, styles.highlightBox]}>Find a problem</Text><Text style={styles.arrow}>→</Text><Text style={styles.box}>Use AI</Text></View><Text style={styles.diagramCopy}>Understand the work first. Then choose how AI can help.</Text></View><Assignment title="Your first task" copy={lesson.humanSkill.assignment} done={done} /></View>; }
-function ToolPart({ lesson, done }: { lesson: LessonData; done: boolean }) {
-  const { askCoach } = useCoach();
-  const [asking, setAsking] = useState(false);
-  const [askError, setAskError] = useState('');
-  const [task, setTask] = useState('');
-  const [guide, setGuide] = useState('');
-  const ask = async () => {
-    if (!task.trim()) return setAskError('Write a job or question first.');
-    setAsking(true);
-    setAskError('');
-    try { setGuide(await askCoach(lesson.id, task.trim())); }
-    catch { setAskError('Your coach could not answer right now. Please try again.'); }
-    finally { setAsking(false); }
-  };
-  return <View><View style={[styles.modeCard, { backgroundColor: colors.mint }]}><Text style={styles.modeEyebrow}>NOW, TRY IT HERE</Text><Text style={styles.modeTitle}>{lesson.technicalSkill.title}</Text><Text style={styles.modeCopy}>Tool for this lesson: {lesson.technicalSkill.tool}</Text></View><View style={styles.steps}><Text style={styles.stepsTitle}>DO THIS</Text>{lesson.technicalSkill.steps.map((step, index) => <View style={styles.step} key={step}><Text style={styles.stepNumber}>{index + 1}</Text><Text style={styles.stepText}>{step}</Text></View>)}</View><View style={guideStyles.guide}><Text style={guideStyles.guideLabel}>PATHWAY COACH</Text><Text style={guideStyles.guideQuestion}>Ask about this lesson or your own work</Text><TextInput maxLength={1000} editable={!asking} value={task} onChangeText={setTask} placeholder="For example: help me with my weekly update" placeholderTextColor="#858585" style={guideStyles.guideInput} /><PrimaryButton label={asking ? 'Thinking…' : 'Ask my coach'} onPress={asking ? undefined : ask} style={guideStyles.guideButton} /><View style={{ marginTop: 10 }}><ErrorText>{askError}</ErrorText></View>{guide ? <View style={guideStyles.guideReply}><Text style={guideStyles.guideReplyLabel}>YOUR COACH</Text><Text style={guideStyles.guideReplyText}>{guide}</Text><Text style={styles.planCopy}>AI can be wrong. Check it before you use it.</Text></View> : null}</View><Assignment title="Show your work" copy={lesson.technicalSkill.assignment} done={done} /></View>;
+function Tab({ icon, label, active, done, locked, onPress }: { icon: string; label: string; active: boolean; done: boolean; locked?: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="tab" accessibilityState={{ selected: active, disabled: locked }} disabled={locked} onPress={onPress} style={[styles.tab, active && styles.activeTab, locked && styles.tabLocked]}><Text style={styles.tabIcon}>{done ? '✅' : locked ? '🔒' : icon}</Text><Text style={[styles.tabText, active && styles.activeTabText]}>{label}</Text></Pressable>;
 }
-function Assignment({ title, copy, done }: { title: string; copy: string; done: boolean }) { return <View style={styles.assignment}><View style={styles.assignmentTop}><Text style={styles.assignmentLabel}>{title.toUpperCase()}</Text>{done && <Text style={styles.complete}>COMPLETED ✓</Text>}</View><Text style={styles.assignmentCopy}>{copy}</Text></View>; }
 
-const styles = StyleSheet.create({ content: { padding: 20, paddingBottom: 35 }, lockScreen: { flex: 1, padding: 28, justifyContent: 'center' }, lockNumber: { color: colors.muted, fontSize: 11, letterSpacing: 1.2, fontWeight: '800', marginBottom: 12 }, lockCopy: { marginTop: 14, marginBottom: 28 }, close: { color: colors.muted, fontSize: 14, fontWeight: '700', marginBottom: 25 }, title: { marginTop: 14 }, intro: { marginTop: 11 }, lessonPlan: { marginTop: 21, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, borderRadius: 18, padding: 16 }, planLabel: { color: colors.muted, fontSize: 10, letterSpacing: .9, fontWeight: '800', marginBottom: 10 }, planRow: { flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: '#EEEEEE', paddingVertical: 11 }, planNumber: { backgroundColor: colors.dark, color: colors.white, height: 20, width: 20, borderRadius: 10, textAlign: 'center', paddingTop: 2, fontSize: 11, fontWeight: '800' }, planTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' }, planCopy: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 2, paddingRight: 18 }, example: { backgroundColor: '#F0F0F0', borderRadius: 17, padding: 15, marginTop: 13 }, exampleLabel: { color: colors.muted, fontSize: 10, letterSpacing: .8, fontWeight: '800' }, exampleText: { color: colors.ink, fontSize: 14, lineHeight: 20, marginTop: 7 }, progressCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginTop: 21 }, progressTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 9 }, progressLabel: { color: colors.muted, fontSize: 10, letterSpacing: .8, fontWeight: '800' }, progressCount: { color: colors.dark, fontSize: 12, fontWeight: '700' }, tabs: { flexDirection: 'row', gap: 8, marginTop: 22, marginBottom: 16 }, tab: { flex: 1, minHeight: 47, borderRadius: 13, padding: 11, backgroundColor: '#ECECEC', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tabLocked: { opacity: .55 }, activeTab: { backgroundColor: colors.dark }, tabText: { color: colors.muted, fontSize: 12, fontWeight: '700' }, activeTabText: { color: colors.white }, tick: { color: colors.white, fontWeight: '800' }, modeCard: { padding: 18, borderRadius: 20 }, modeEyebrow: { color: '#555555', fontSize: 10, letterSpacing: .9, fontWeight: '800' }, modeTitle: { color: colors.ink, fontSize: 21, lineHeight: 26, marginTop: 7, fontWeight: '800' }, modeCopy: { color: '#484848', fontSize: 14, lineHeight: 20, marginTop: 7 }, diagram: { backgroundColor: colors.dark, borderRadius: 20, padding: 17, marginTop: 14 }, diagramLabel: { color: '#CFCFCF', fontSize: 10, fontWeight: '800', letterSpacing: .9 }, flow: { marginTop: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, box: { flex: 1, textAlign: 'center', color: '#F7F7F7', padding: 8, borderRadius: 10, borderWidth: 1, borderColor: '#555555', fontSize: 10, fontWeight: '700' }, highlightBox: { backgroundColor: '#FFFFFF', color: colors.dark, borderColor: '#FFFFFF' }, arrow: { color: '#FFFFFF', marginHorizontal: 3 }, diagramCopy: { color: '#D7D7D7', lineHeight: 18, fontSize: 12, marginTop: 14 }, assignment: { marginTop: 15, padding: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18 }, assignmentTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, assignmentLabel: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: .8 }, complete: { color: colors.dark, fontSize: 10, fontWeight: '800' }, assignmentCopy: { color: colors.ink, fontSize: 15, fontWeight: '600', lineHeight: 22, marginTop: 8 }, answerLabel: { marginTop: 21 }, textarea: { height: 130, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, marginTop: 9, marginBottom: 13, padding: 15, fontSize: 15, color: colors.ink, lineHeight: 21 }, steps: { padding: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 18, marginTop: 14 }, stepsTitle: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: .9, marginBottom: 9 }, step: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#EEEEEE' }, stepNumber: { color: colors.white, fontWeight: '800', backgroundColor: colors.dark, height: 22, width: 22, borderRadius: 11, textAlign: 'center', paddingTop: 2 }, stepText: { color: colors.ink, flex: 1, fontSize: 14, lineHeight: 20 }, success: { marginTop: 22, backgroundColor: colors.mint, padding: 16, borderRadius: 17, flexDirection: 'row', gap: 11 }, successMark: { color: colors.dark, fontWeight: '800', fontSize: 18 }, successTitle: { color: colors.dark, fontWeight: '800', fontSize: 15 }, successText: { color: '#444444', fontSize: 13, lineHeight: 18, marginTop: 3 }, nextButton: { marginTop: 15 }, finalText: { color: colors.dark, fontWeight: '700', textAlign: 'center', marginTop: 18 } });
+function LearnPart({ lesson }: { lesson: LessonData }) {
+  return <View>
+    {lesson.story?.map((picture, index) => <View key={index}>
+      {index > 0 && <Text style={styles.down}>↓</Text>}
+      <View style={[styles.picture, index % 2 === 1 && styles.pictureFlip]}><View style={styles.scene}><Text style={styles.sceneIcon}>{picture.emoji}</Text></View><Text style={styles.pictureText}>{picture.text}</Text></View>
+    </View>)}
+    <View style={styles.remember}><Text style={styles.rememberIcon}>⭐</Text><Text style={styles.rememberText}>{lesson.humanSkill.principle}</Text></View>
+  </View>;
+}
 
-const guideStyles = StyleSheet.create({ guide: { backgroundColor: '#F1F1F1', borderRadius: 18, padding: 16, marginTop: 14 }, guideLabel: { color: colors.muted, fontSize: 10, letterSpacing: .9, fontWeight: '800' }, guideQuestion: { color: colors.ink, fontSize: 16, fontWeight: '800', marginTop: 6 }, guideInput: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, color: colors.ink, borderRadius: 12, paddingHorizontal: 12, height: 48, marginTop: 12, fontSize: 14 }, guideButton: { minHeight: 46, borderRadius: 12, marginTop: 10 }, guideReply: { backgroundColor: colors.white, borderRadius: 12, padding: 13, marginTop: 12 }, guideReplyLabel: { color: colors.muted, fontSize: 10, letterSpacing: .8, fontWeight: '800' }, guideReplyText: { color: colors.ink, fontSize: 14, lineHeight: 20, marginTop: 5 } });
+function DoPart({ lesson }: { lesson: LessonData }) {
+  const { tool, title, steps, icons } = lesson.technicalSkill;
+  return <View>
+    <Text style={styles.makeTitle}>{title}</Text>
+    <View style={styles.tool}><Text style={styles.toolText}>🧰  {tool}</Text></View>
+    {steps.map((step, index) => <View key={index} style={styles.step}>
+      <View style={styles.stepScene}><Text style={styles.stepIcon}>{icons?.[index] ?? '👉'}</Text><View style={styles.stepNumber}><Text style={styles.stepNumberText}>{index + 1}</Text></View></View>
+      <Text style={styles.stepText}>{step}</Text>
+    </View>)}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 20, paddingBottom: 110 },
+  lockScreen: { flex: 1, padding: 28, justifyContent: 'center' }, lockIcon: { fontSize: 44, marginBottom: 12 }, lockCopy: { marginTop: 14, marginBottom: 28 },
+  close: { color: colors.muted, fontSize: 15, fontWeight: '700', marginBottom: 20 }, title: { marginTop: 12 }, retry: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  tabs: { flexDirection: 'row', gap: 8, marginTop: 20, marginBottom: 18 }, tab: { flex: 1, minHeight: 52, borderRadius: 15, backgroundColor: '#ECECEC', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center' }, tabLocked: { opacity: .55 }, activeTab: { backgroundColor: colors.dark }, tabIcon: { fontSize: 18 }, tabText: { color: colors.muted, fontSize: 16, fontWeight: '800' }, activeTabText: { color: colors.white },
+  picture: { flexDirection: 'row', alignItems: 'center', gap: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 22, padding: 13 }, pictureFlip: { flexDirection: 'row-reverse' }, scene: { width: 96, height: 96, borderRadius: 18, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }, sceneIcon: { fontSize: 54, lineHeight: 66 }, pictureText: { flex: 1, color: colors.ink, fontSize: 17, lineHeight: 24, fontWeight: '700' }, down: { textAlign: 'center', color: '#A5A5A5', fontSize: 18, lineHeight: 26 },
+  remember: { flexDirection: 'row', alignItems: 'center', gap: 13, backgroundColor: colors.dark, borderRadius: 22, padding: 18, marginTop: 18 }, rememberIcon: { fontSize: 28 }, rememberText: { flex: 1, color: colors.white, fontSize: 18, lineHeight: 25, fontWeight: '800' },
+  makeTitle: { color: colors.ink, fontSize: 21, lineHeight: 27, fontWeight: '800' }, tool: { alignSelf: 'flex-start', backgroundColor: colors.mint, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 7, marginTop: 9, marginBottom: 5 }, toolText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 22, padding: 13, marginTop: 10 }, stepScene: { width: 74, height: 74, borderRadius: 18, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }, stepIcon: { fontSize: 38, lineHeight: 48 }, stepNumber: { position: 'absolute', top: -5, left: -5, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' }, stepNumberText: { color: colors.white, fontSize: 13, fontWeight: '800' }, stepText: { flex: 1, color: colors.ink, fontSize: 16, lineHeight: 23, fontWeight: '600' },
+  assignment: { marginTop: 22 }, assignmentLabel: { color: colors.muted, fontSize: 12, fontWeight: '800', letterSpacing: .8 }, assignmentCopy: { color: colors.ink, fontSize: 18, fontWeight: '800', lineHeight: 25, marginTop: 7 }, savedAnswer: { backgroundColor: '#F0F0F0', borderRadius: 16, overflow: 'hidden', padding: 14, marginTop: 11, color: colors.ink, fontSize: 15, lineHeight: 22 },
+  textarea: { height: 110, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, marginTop: 12, marginBottom: 13, padding: 15, fontSize: 16, color: colors.ink, lineHeight: 22 },
+  success: { marginTop: 24, color: colors.ink, fontSize: 20, fontWeight: '800', textAlign: 'center' }, nextButton: { marginTop: 15 },
+});

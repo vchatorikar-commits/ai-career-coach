@@ -27,14 +27,14 @@ export function buildLearningPlan(learner: LearnerContext): LearningPlan {
     outcome,
     rationale: `This plan starts with the experience you already have in ${role}. It builds toward ${destinationRole} through real work, not theory, with a focus on ${focus}.${notes}`,
     weeks: [
-      { week: 1, title: 'Find the right problem', outcome: 'Choose one repeated task where AI could help.' },
-      { week: 2, title: 'Plan a safe workflow', outcome: 'Decide what AI does and where you stay in control.' },
-      { week: 3, title: 'Write clear instructions', outcome: 'Make a prompt you can reuse for real work.' },
-      { week: 4, title: 'Check the result', outcome: 'Measure whether AI saved time or improved quality.' },
-      { week: 5, title: 'Improve the workflow', outcome: 'Make the process more reliable and easier to repeat.' },
-      { week: 6, title: 'Build one useful system', outcome: 'Create a small end-to-end AI workflow.' },
-      { week: 7, title: 'Show your judgment', outcome: 'Document your checks, choices, and results.' },
-      { week: 8, title: 'Share your AI value', outcome: 'Finish a portfolio-ready case study or work outcome.' },
+      { week: 1, title: 'Find one job for AI', outcome: 'Choose one repeated task where AI could help.' },
+      { week: 2, title: 'You check, AI helps', outcome: 'Decide what AI does and where you stay in control.' },
+      { week: 3, title: 'Tell AI what you want', outcome: 'Make a prompt you can reuse for real work.' },
+      { week: 4, title: 'Did AI really help?', outcome: 'Measure whether AI saved time or improved quality.' },
+      { week: 5, title: 'Fix one small thing', outcome: 'Make the process more reliable and easier to repeat.' },
+      { week: 6, title: 'Put the steps together', outcome: 'Create a small end-to-end AI workflow.' },
+      { week: 7, title: 'Tell people why', outcome: 'Document your checks, choices, and results.' },
+      { week: 8, title: 'Share your story', outcome: 'Finish a portfolio-ready case study or work outcome.' },
     ],
   };
 }

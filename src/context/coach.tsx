@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { validLesson, validPlan, type Feedback, type LessonContent } from '../../supabase/functions/generate-career-plan/contract';
+import { validLesson, validPlan, validVisualLesson, type Feedback, type LessonContent } from '../../supabase/functions/generate-career-plan/contract';
 import { supabase } from '../lib/supabase';
 import { generateLesson, requestCoachReply, requestFeedback, type LessonTask } from '../lib/ai';
 import { lessons as standardLessons, type Lesson } from '../data/curriculum';
@@ -9,7 +9,8 @@ import { useAuth } from './auth';
 
 type Profile = { name: string; role: string; location: string; goal: string; targetRole: string; hours: string; resumeText: string; extraContext: string };
 type PracticeResult = { answer: string; feedback: Feedback; at: string };
-type CoachContextValue = { profile: Profile; plan: LearningPlan; lessons: Lesson[]; answers: Record<string, string>; practice: Record<string, PracticeResult>; isPersonalised: (id: string) => boolean; personaliseLesson: (id: string) => Promise<void>; askCoach: (id: string, message: string) => Promise<string>; submitPractice: (id: string, answer: string) => Promise<void>; completedLessons: string[]; completedCheckpoints: string[]; completeCheckpoint: (id: string, answer: string) => Promise<void>; isLessonUnlocked: (id: string) => boolean; assessmentDone: boolean; finishAssessment: (profile: Profile, plan: LearningPlan) => Promise<void> };
+export type ChatMessage = { from: 'me' | 'coach'; text: string };
+type CoachContextValue = { profile: Profile; plan: LearningPlan; lessons: Lesson[]; answers: Record<string, string>; practice: Record<string, PracticeResult>; isPersonalised: (id: string) => boolean; personaliseLesson: (id: string) => Promise<void>; askCoach: (id: string, message: string, chat: ChatMessage[]) => Promise<string>; submitPractice: (id: string, answer: string) => Promise<void>; completedLessons: string[]; completedCheckpoints: string[]; completeCheckpoint: (id: string, answer: string) => Promise<void>; isLessonUnlocked: (id: string) => boolean; assessmentDone: boolean; finishAssessment: (profile: Profile, plan: LearningPlan) => Promise<void> };
 const CoachContext = createContext<CoachContextValue | undefined>(undefined);
 const defaultProfile: Profile = { name: '', role: '', location: '', goal: 'Grow in my current role', targetRole: '', hours: '4–6 hours / week', resumeText: '', extraContext: '' };
 type LessonProgress = { checkpoints: string[]; lessons: string[] };
@@ -76,7 +77,7 @@ function Account({ children, userId }: { children: ReactNode; userId?: string })
   const plan = validPlan(context.plan, profile.targetRole) ? context.plan : buildLearningPlan(profile);
   const lessons: Lesson[] = standardLessons.map((lesson, index) => {
     const content = context.lessonContent?.[lesson.id];
-    return validLesson(content) ? { ...lesson, ...content } : { ...lesson, title: plan.weeks[index].title, summary: plan.weeks[index].outcome };
+    return validLesson(content) ? { ...lesson, ...content } : { ...lesson, title: plan.weeks[index].title };
   });
 
   const completeCheckpoint = (id: string, answer: string) => save(current => {
@@ -108,7 +109,14 @@ function Account({ children, userId }: { children: ReactNode; userId?: string })
     return run;
   };
 
-  const askCoach = (id: string, message: string) => requestCoachReply({ ...profile, targetRole: plan.destinationRole }, { ...lessonTask(id), message });
+  const askCoach = (id: string, message: string, chat: ChatMessage[]) => {
+    // The AI keeps no memory, so each question carries the lesson and the last few messages.
+    const { title, humanSkill: h, technicalSkill: t } = lessons.find(lesson => lesson.id === id) ?? lessons[0];
+    const onScreen = `Lesson on screen: ${title}. Idea: ${h.principle} Task 1: ${h.assignment} Steps: ${t.steps.join(' ')} Task 2: ${t.assignment}`.slice(0, 1400);
+    const earlier = chat.slice(-4).map(item => `${item.from === 'coach' ? 'Coach' : 'Learner'}: ${item.text.slice(0, 350)}`).join('\n');
+    return requestCoachReply({ ...profile, targetRole: plan.destinationRole },
+      { ...lessonTask(id), message: `${onScreen}\n\nEarlier chat:\n${earlier || 'None'}\n\nNew message: ${message.slice(0, 1000)}` });
+  };
 
   const submitPractice = async (id: string, answer: string) => {
     const feedback = await requestFeedback({ ...profile, targetRole: plan.destinationRole }, { ...lessonTask(id), message: answer });
@@ -139,7 +147,7 @@ function Account({ children, userId }: { children: ReactNode; userId?: string })
     lessons,
     answers: context.answers ?? {},
     practice: context.practice ?? {},
-    isPersonalised: id => validLesson(context.lessonContent?.[id]),
+    isPersonalised: id => validVisualLesson(context.lessonContent?.[id]),
     personaliseLesson,
     askCoach,
     submitPractice,

@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { LearnerContext } from '../data/course-planner';
-import { validFeedback, validLesson, validPlan, validReply, validRoles } from '../../supabase/functions/generate-career-plan/contract';
+import { validFeedback, validPlan, validReply, validRoles, validVisualLesson } from '../../supabase/functions/generate-career-plan/contract';
 
 export type LessonTask = { week: number; title: string; outcome: string; projectOutcome: string; earlierWeeks: string[]; message?: string };
 
@@ -33,7 +33,7 @@ export async function generateAiCareerPlan(profile: LearnerContext) {
 
 export async function generateLesson(profile: LearnerContext, task: LessonTask) {
   const lesson: unknown = (await request('lesson', profile, task))?.lesson;
-  if (!validLesson(lesson)) throw new Error('Incomplete lesson');
+  if (!validVisualLesson(lesson)) throw new Error('Incomplete lesson');
   return lesson;
 }
 

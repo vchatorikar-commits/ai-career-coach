@@ -1,15 +1,16 @@
 // Run with Node 24: node --test tests/career-plan.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validFeedback, validLesson, validPlan, validRoles } from '../supabase/functions/generate-career-plan/contract.ts';
+import { validFeedback, validLesson, validPlan, validRoles, validVisualLesson } from '../supabase/functions/generate-career-plan/contract.ts';
 
 const role = { title: 'AI Finance Analyst', whyItFits: 'Uses accounting skills', whatTheyDo: 'Check invoices', portfolioProject: 'Invoice review' };
 const roles = [role, { ...role, title: 'Finance Automation Specialist' }];
 const weeks = Array.from({ length: 8 }, (_, i) => ({ week: i + 1, title: 'Check invoices', outcome: 'Report' }));
 const plan = { title: 'Build a report', destinationRole: role.title, outcome: 'Report', rationale: 'Uses existing skills', weeks };
 const lesson = { title: 'Check invoices', summary: 'Find one task', example: 'Month end',
+  story: [{ emoji: '🧺', text: 'A big pile' }, { emoji: '🙋', text: 'A helper comes' }, { emoji: '🤖', text: 'AI helps you' }],
   humanSkill: { title: 'Look first', principle: 'Start small', assignment: 'List tasks' },
-  technicalSkill: { tool: 'Excel', title: 'Make a list', steps: ['Open', 'List', 'Check'], assignment: 'Paste the list' } };
+  technicalSkill: { tool: 'Excel', title: 'Make a list', steps: ['Open', 'List', 'Check'], icons: ['📱', '📝', '✅'], assignment: 'Paste the list' } };
 const feedback = { score: 70, headline: 'Good start', strength: 'Clear task', improve: 'Add a check', nextStep: 'Write one check' };
 
 test('requires complete lessons and whole-number scores from 0 to 100', () => {
@@ -17,6 +18,14 @@ test('requires complete lessons and whole-number scores from 0 to 100', () => {
   assert.ok(validFeedback(feedback));
   for (const invalid of [null, {}, { ...lesson, humanSkill: null }, { ...lesson, technicalSkill: { ...lesson.technicalSkill, steps: ['One'] } }]) assert.equal(validLesson(invalid), false);
   for (const score of [-1, 101, 7.5, '80']) assert.equal(validFeedback({ ...feedback, score }), false);
+});
+
+test('requires pictures and short text in new lessons, and still opens older saved ones', () => {
+  assert.ok(validVisualLesson(lesson));
+  const { story, ...older } = lesson;
+  assert.ok(validLesson(older));
+  const t = lesson.technicalSkill;
+  for (const invalid of [older, { ...lesson, story: story.slice(1) }, { ...lesson, story: story.with(0, { emoji: 'basket', text: 'x' }) }, { ...lesson, technicalSkill: { ...t, icons: ['📱'] } }, { ...lesson, humanSkill: { ...lesson.humanSkill, principle: 'x'.repeat(301) } }]) assert.equal(validVisualLesson(invalid), false);
 });
 
 test('requires 2 or 3 different complete roles', () => {

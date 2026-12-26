@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { validLesson, validPlan, validVisualLesson, type Feedback, type LessonContent } from '../../supabase/functions/generate-career-plan/contract';
+import { validLesson, validPlan, type Feedback, type LessonContent } from '../../supabase/functions/generate-career-plan/contract';
 import { supabase } from '../lib/supabase';
 import { generateLesson, requestCoachReply, requestFeedback, type LessonTask } from '../lib/ai';
 import { lessons as standardLessons, type Lesson } from '../data/curriculum';
@@ -111,8 +111,8 @@ function Account({ children, userId }: { children: ReactNode; userId?: string })
 
   const askCoach = (id: string, message: string, chat: ChatMessage[]) => {
     // The AI keeps no memory, so each question carries the lesson and the last few messages.
-    const { title, humanSkill: h, technicalSkill: t } = lessons.find(lesson => lesson.id === id) ?? lessons[0];
-    const onScreen = `Lesson on screen: ${title}. Idea: ${h.principle} Task 1: ${h.assignment} Steps: ${t.steps.join(' ')} Task 2: ${t.assignment}`.slice(0, 1400);
+    const { title, idea, learnTask, steps, doTask } = lessons.find(lesson => lesson.id === id) ?? lessons[0];
+    const onScreen = `Lesson on screen: ${title}. ${idea} Task 1: ${learnTask} Steps: ${steps.map(step => step.title).join(', ')}. Task 2: ${doTask}`.slice(0, 1400);
     const earlier = chat.slice(-4).map(item => `${item.from === 'coach' ? 'Coach' : 'Learner'}: ${item.text.slice(0, 350)}`).join('\n');
     return requestCoachReply({ ...profile, targetRole: plan.destinationRole },
       { ...lessonTask(id), message: `${onScreen}\n\nEarlier chat:\n${earlier || 'None'}\n\nNew message: ${message.slice(0, 1000)}` });
@@ -147,7 +147,7 @@ function Account({ children, userId }: { children: ReactNode; userId?: string })
     lessons,
     answers: context.answers ?? {},
     practice: context.practice ?? {},
-    isPersonalised: id => validVisualLesson(context.lessonContent?.[id]),
+    isPersonalised: id => validLesson(context.lessonContent?.[id]),
     personaliseLesson,
     askCoach,
     submitPractice,

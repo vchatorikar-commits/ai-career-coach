@@ -1,31 +1,35 @@
 // Run with Node 24: node --test tests/career-plan.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validFeedback, validLesson, validPlan, validRoles, validVisualLesson } from '../supabase/functions/generate-career-plan/contract.ts';
+import { hardToRead, validFeedback, validLesson, validPlan, validRoles } from '../supabase/functions/generate-career-plan/contract.ts';
+import { lessons as readyMade } from '../src/data/curriculum.ts';
 
 const role = { title: 'AI Finance Analyst', whyItFits: 'Uses accounting skills', whatTheyDo: 'Check invoices', portfolioProject: 'Invoice review' };
 const roles = [role, { ...role, title: 'Finance Automation Specialist' }];
 const weeks = Array.from({ length: 8 }, (_, i) => ({ week: i + 1, title: 'Check invoices', outcome: 'Report' }));
 const plan = { title: 'Build a report', destinationRole: role.title, outcome: 'Report', rationale: 'Uses existing skills', weeks };
-const lesson = { title: 'Check invoices', summary: 'Find one task', example: 'Month end',
-  story: [{ emoji: '🧺', text: 'A big pile' }, { emoji: '🙋', text: 'A helper comes' }, { emoji: '🤖', text: 'AI helps you' }],
-  humanSkill: { title: 'Look first', principle: 'Start small', assignment: 'List tasks' },
-  technicalSkill: { tool: 'Excel', title: 'Make a list', steps: ['Open', 'List', 'Check'], icons: ['📱', '📝', '✅'], assignment: 'Paste the list' } };
+const step = { icon: 'phone', title: 'Open it', how: 'Tap the app.' };
+const lesson = { title: 'Check invoices', why: 'It saves time.', story: [{ icon: 'food', text: 'You cook.' }, { icon: 'help', text: 'A friend helps.' }, { icon: 'ai', text: 'AI helps too.' }],
+  idea: 'Start small.', remember: 'Start small.', before: 'It was slow.', after: 'It is quick.', gains: [{ icon: 'clock', text: 'More time.' }, { icon: 'happy', text: 'Less stress.' }],
+  learnTask: 'What is slow?', learnExample: 'Bills.', tool: 'ChatGPT', makes: 'A list', steps: [step, step, step], doTask: 'Paste the list.' };
 const feedback = { score: 70, headline: 'Good start', strength: 'Clear task', improve: 'Add a check', nextStep: 'Write one check' };
 
 test('requires complete lessons and whole-number scores from 0 to 100', () => {
   assert.ok(validLesson(lesson));
   assert.ok(validFeedback(feedback));
-  for (const invalid of [null, {}, { ...lesson, humanSkill: null }, { ...lesson, technicalSkill: { ...lesson.technicalSkill, steps: ['One'] } }]) assert.equal(validLesson(invalid), false);
+  for (const invalid of [null, {}, { ...lesson, why: '' }, { ...lesson, steps: [step] }, { ...lesson, story: [{ icon: 'made-up', text: 'x' }, ...lesson.story.slice(1)] }]) assert.equal(validLesson(invalid), false);
   for (const score of [-1, 101, 7.5, '80']) assert.equal(validFeedback({ ...feedback, score }), false);
 });
 
-test('requires pictures and short text in new lessons, and still opens older saved ones', () => {
-  assert.ok(validVisualLesson(lesson));
-  const { story, ...older } = lesson;
-  assert.ok(validLesson(older));
-  const t = lesson.technicalSkill;
-  for (const invalid of [older, { ...lesson, story: story.slice(1) }, { ...lesson, story: story.with(0, { emoji: 'basket', text: 'x' }) }, { ...lesson, technicalSkill: { ...t, icons: ['📱'] } }, { ...lesson, humanSkill: { ...lesson.humanSkill, principle: 'x'.repeat(301) } }]) assert.equal(validVisualLesson(invalid), false);
+test('spots hard English, and every ready-made lesson is complete and easy', () => {
+  assert.equal(hardToRead(lesson), '');
+  assert.match(hardToRead({ ...lesson, idea: 'Automate the workflow.' }), /automate, workflow/);
+  const long = 'This is a very long sentence that keeps going and going so nobody can read it well.';
+  assert.match(hardToRead({ ...lesson, why: long, idea: long }), /too long/);
+  for (const item of readyMade) {
+    assert.ok(validLesson(item), item.id);
+    assert.equal(hardToRead(item), '', item.id);
+  }
 });
 
 test('requires 2 or 3 different complete roles', () => {
@@ -71,6 +75,18 @@ test('checks sign-in, both planner modes and upstream failures with simulated se
     result = {};
     assert.equal((await invoke(mode, signedIn, task)).status, 502);
   }
+  // A hard lesson is written once more. If the second try is no better, the first is still used.
+  const asked = () => calls.mock.calls.filter(call => call.arguments[0].includes('openai')).length;
+  const hard = { ...lesson, idea: 'Automate the workflow.' };
+  result = { lesson: hard };
+  let count = asked();
+  assert.deepEqual(await (await invoke('lesson', signedIn, task)).json(), { lesson: hard });
+  assert.equal(asked() - count, 2);
+  result = { lesson };
+  count = asked();
+  await invoke('lesson', signedIn, task);
+  assert.equal(asked() - count, 1);
+
   // Missing lesson or answer is refused before OpenAI is paid for.
   const paid = () => calls.mock.calls.filter(call => call.arguments[0].includes('openai')).length;
   const before = paid();
